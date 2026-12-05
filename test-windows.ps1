@@ -9,12 +9,13 @@ New-Item -ItemType Directory -Force "$stage/classes" | Out-Null
 Copy-Item -LiteralPath "$PSScriptRoot/src","$PSScriptRoot/tests","$PSScriptRoot/lib" -Destination $stage -Recurse
 Copy-Item -LiteralPath $android -Destination "$stage/android.jar"
 $jsonJar=Join-Path $ToolchainRoot 'json-test.jar'
-$tests=@('GeometryTest','ControlTest','FormatTest','RuntimeTest','AiTest','AdvancedTest','MonitorTest','DiagnosticsTest','ScenesTest','CompatTest')
+$tests=@('GeometryTest','ControlTest','FormatTest','RuntimeTest','AiTest','AdvancedTest','MonitorTest','DiagnosticsTest','ScenesTest','CompatTest','OrientationTest')
 $cp="$stage/android.jar;$stage/lib/zxing-core-3.5.3.jar"
 $runCp="$stage/classes;$stage/android.jar"
+if(!(Test-Path -LiteralPath $jsonJar)){throw "Missing json-test.jar; full regression requires org.json test dependency."}
 if(Test-Path -LiteralPath $jsonJar){
     Copy-Item -LiteralPath $jsonJar -Destination "$stage/json-test.jar"
-    $tests+=@('LayoutTest','WeatherTest','MediaProgressTest','PomodoroTest','DisplayGuardTest','AirQualityTest','DeskToolsTest','StocksTest','SkyTest','DeckControlsTest')
+    $tests+=@('LayoutTest','WeatherTest','MediaProgressTest','PomodoroTest','DisplayGuardTest','AirQualityTest','DeskToolsTest','StocksTest','SkyTest','DeckControlsTest','PowerSequenceTest')
     $cp="$stage/json-test.jar;$cp"
     $runCp="$stage/classes;$stage/json-test.jar;$stage/android.jar"
 }

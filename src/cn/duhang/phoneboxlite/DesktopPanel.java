@@ -28,7 +28,8 @@ final class DesktopPanel extends ViewGroup {
     private JSONObject state,quota,media,work,procs;
     private JSONArray shortcuts;
     private boolean online;
-    private long lastDataRevision=-1;
+    private long lastDataRevision=-1,lastSkyMinute=Long.MIN_VALUE;
+    private final PanelSky.MoonCache moonCache=new PanelSky.MoonCache();
     private int lastShiftStep=-1;
     private Bitmap lastWallBitmap,lastArtBitmap;
     private int lastArtTint;
@@ -111,13 +112,14 @@ final class DesktopPanel extends ViewGroup {
         boolean pomoRunning=ma.anyPomodoroRunning();
         boolean timerRunning=ma.anyQuickTimerRunning();
         boolean swRunning=ma.anyStopwatchRunning();
+        long skyMinute=System.currentTimeMillis()/60000L;boolean skyChanged=skyMinute!=lastSkyMinute;lastSkyMinute=skyMinute;
         for(int i=0;i<getChildCount();i++){
             Tile v=(Tile)getChildAt(i);
             if(dataChanged){
                 if(newState&&state!=null)v.sampleState();
                 v.configureControls();
                 v.invalidate();
-            }else if(PanelDisplayGuard.needsSecondTick(v.w.type,mediaPlaying,pomoRunning,timerRunning,swRunning)){
+            }else if((skyChanged&&(v.w.type.equals("sun")||v.w.type.equals("moon")))||PanelDisplayGuard.needsSecondTick(v.w.type,mediaPlaying,pomoRunning,timerRunning,swRunning)){
                 if("timer".equals(v.w.type)||"stopwatch".equals(v.w.type))v.configureControls();
                 v.invalidate();
             }
@@ -348,6 +350,7 @@ final class DesktopPanel extends ViewGroup {
         void addAction(String key,String label,String kind,int color,OnClickListener listener){
             ActionCell v=new ActionCell(key,label,kind,color);v.setOnClickListener(listener);if(w.style.shadow)v.setElevation(unit*2);buttons.add(v);addView(v);
         }
+        private List<PanelDeckControls.MonitorItem> paintMonitors=Collections.emptyList();
         void configureControls(){
             List<JSONObject> selected=isShortcut()?PanelActions.selected(shortcuts,w):Collections.<JSONObject>emptyList();
             List<JSONObject> appList=w.type.equals("apps")?PanelControl.sortedApps(controller.appsData(),w.options):Collections.<JSONObject>emptyList();
@@ -359,6 +362,7 @@ final class DesktopPanel extends ViewGroup {
             List<PanelDeckControls.MonitorItem> monItems=w.type.equals("brightness")
                 ?PanelDeckControls.monitors(controller.audioState(),w.options)
                 :Collections.<PanelDeckControls.MonitorItem>emptyList();
+            paintMonitors=monItems;
             String sig=w.type;
             if(isShortcut())for(JSONObject o:selected)sig+="|"+o.toString();
             else if(w.type.equals("apps")){for(int i=0;i<Math.min(16,appList.size());i++)sig+="|"+appList.get(i).optString("id");}
@@ -366,7 +370,7 @@ final class DesktopPanel extends ViewGroup {
             else if(w.type.equals("timer")){PanelDeskTools.QuickTimer qt=controller.quickTimer(widgetKey(),w.title);sig+="|"+(qt!=null&&qt.active()?"run":"pre");}
             else if(w.type.equals("stopwatch")){PanelDeskTools.StopwatchState sw=controller.stopwatch(widgetKey());sig+="|"+(sw!=null&&sw.running()?"run":"idle");}
             else if(w.type.equals("audio-outputs")||w.type.equals("audio-inputs")||w.type.equals("power-plans")){
-                for(PanelDeckControls.ChoiceItem ci:deckChoices)sig+="|"+ci.id+":"+ci.label;
+                for(PanelDeckControls.ChoiceItem ci:deckChoices)sig+="|"+ci.id+":"+ci.label+":"+ci.actionPath;
             }else if(w.type.equals("brightness")){
                 for(PanelDeckControls.MonitorItem mi:monItems)sig+="|"+mi.id+":"+mi.controllable;
             }
@@ -450,24 +454,25 @@ final class DesktopPanel extends ViewGroup {
                     addAction("repeat","循环","mmode",accent,new OnClickListener(){public void onClick(View v){controller.dashboardMediaMode(w.options,"repeat");}});
                 }else if(w.type.equals("audio-outputs")||w.type.equals("audio-inputs")||w.type.equals("power-plans")){
                     for(final PanelDeckControls.ChoiceItem ci:deckChoices){
-                        addAction(ci.id,ci.label,"deck_choice",accent,new OnClickListener(){public void onClick(View v){controller.dashboardDeckAction(ci.label,ci.actionPath,ci.confirm);}});
+                        addAction(ci.id,ci.label,"deck_choice",accent,new OnClickListener(){public void onClick(View v){if(!controller.audioFresh())return;List<PanelDeckControls.ChoiceItem> latest=w.type.equals("power-plans")?PanelDeckControls.powerPlans(controller.audioState()):PanelDeckControls.audioDevices(controller.audioState(),w.type.equals("audio-inputs"),w.options);PanelDeckControls.ChoiceItem cur=PanelDeckControls.findChoice(latest,ci.id);if(cur!=null&&cur.available)controller.dashboardDeckAction(cur.label,cur.actionPath,cur.confirm);}});
                     }
                 }else if(w.type.equals("brightness")){
                     for(int i=0;i<monItems.size();i++){
-                        final int idx=i;
                         final PanelDeckControls.MonitorItem mi=monItems.get(i);
                         addAction("bdec_"+i,"−10%","deck_bright",accent,new OnClickListener(){public void onClick(View v){
-                            List<PanelDeckControls.MonitorItem> cur=PanelDeckControls.monitors(controller.audioState(),w.options);
-                            if(idx<cur.size()&&cur.get(idx).controllable){
-                                int next=PanelDeckControls.clampBrightness(cur.get(idx).brightness,-10);
-                                controller.dashboardDeckAction(cur.get(idx).name+" 亮度 "+next+"%",PanelDeckControls.brightnessCommandPath(cur.get(idx).id,next),false);
+                            if(!controller.audioFresh())return;
+                            PanelDeckControls.MonitorItem cur=PanelDeckControls.findMonitor(PanelDeckControls.monitors(controller.audioState(),w.options),mi.id);
+                            if(cur!=null&&cur.controllable){
+                                int next=PanelDeckControls.clampBrightness(cur.brightness,-10);
+                                controller.dashboardDeckAction(cur.name+" 亮度 "+next+"%",PanelDeckControls.brightnessCommandPath(cur.id,next),false);
                             }
                         }});
                         addAction("binc_"+i,"+10%","deck_bright",accent,new OnClickListener(){public void onClick(View v){
-                            List<PanelDeckControls.MonitorItem> cur=PanelDeckControls.monitors(controller.audioState(),w.options);
-                            if(idx<cur.size()&&cur.get(idx).controllable){
-                                int next=PanelDeckControls.clampBrightness(cur.get(idx).brightness,10);
-                                controller.dashboardDeckAction(cur.get(idx).name+" 亮度 "+next+"%",PanelDeckControls.brightnessCommandPath(cur.get(idx).id,next),false);
+                            if(!controller.audioFresh())return;
+                            PanelDeckControls.MonitorItem cur=PanelDeckControls.findMonitor(PanelDeckControls.monitors(controller.audioState(),w.options),mi.id);
+                            if(cur!=null&&cur.controllable){
+                                int next=PanelDeckControls.clampBrightness(cur.brightness,10);
+                                controller.dashboardDeckAction(cur.name+" 亮度 "+next+"%",PanelDeckControls.brightnessCommandPath(cur.id,next),false);
                             }
                         }});
                         if(!mi.controllable){buttons.get(buttons.size()-2).setEnabled(false);buttons.get(buttons.size()-1).setEnabled(false);}
@@ -509,7 +514,7 @@ final class DesktopPanel extends ViewGroup {
                     enabled=can&&ApiData.obj(controller.appsData(),"").optBoolean("canOpen",controller.appsData()!=null&&controller.appsData().optBoolean("canOpen",false));
                 }else if(b.kind.equals("deck_choice")){
                     enabled=can&&controller.audioFresh();
-                    for(PanelDeckControls.ChoiceItem ci:deckChoices)if(ci.id.equals(b.key)){active=ci.selected;break;}
+                    PanelDeckControls.ChoiceItem ci=PanelDeckControls.findChoice(deckChoices,b.key);enabled=enabled&&ci!=null&&ci.available;active=ci!=null&&ci.selected;
                 }else if(b.kind.equals("deck_bright")){
                     int miIdx=i/2;
                     enabled=can&&controller.audioFresh()&&miIdx<monItems.size()&&monItems.get(miIdx).controllable;
@@ -1073,13 +1078,14 @@ final class DesktopPanel extends ViewGroup {
             heading(layout.weather.city.isEmpty()?"日出日落":"日出日落 · "+layout.weather.city);
             PanelWeather.Snapshot wx=controller.weatherSnapshot();
             long now=System.currentTimeMillis();
-            PanelSky.MoonInfo moon=PanelSky.moonPhase(now);
+            PanelSky.MoonInfo moon=moonCache.at(now);
             if(wx==null){
                 txt(controller.weatherStatusText(),contentW/2,contentH*.52f,Math.min(13,contentH*.13f),muted,false,contentW,true);
-                txt(moon.name+" · 照度 "+moon.litPercent()+"%",contentW/2,contentH*.84f,Math.min(11,contentH*.11f),muted,false,contentW,true);
+                txt(moon.summary,contentW/2,contentH*.84f,Math.min(11,contentH*.11f),muted,false,contentW,true);
                 return;
             }
-            PanelSky.SunInfo sun=PanelSky.computeSun(wx.todaySunrise(),wx.todaySunset(),wx.todayUvMax(),now);
+            PanelSky.SunInfo sun=wx.solarAt(now);
+            if(!sun.valid){txt(sun.daylightLeftText,contentW/2,contentH*.52f,Math.min(13,contentH*.13f),muted,false,contentW,true);txt(moon.summary,contentW/2,contentH*.84f,Math.min(11,contentH*.11f),muted,false,contentW,true);return;}
             String uv=PanelSky.uvLabel(sun.uvMax);
             if(!uv.isEmpty()){
                 mediaFont(11,0xfff59e0b,true);float uw=mediaPaint.measureText(uv);
@@ -1099,14 +1105,14 @@ final class DesktopPanel extends ViewGroup {
         }
         void moonTile(){
             heading("月相");
-            PanelSky.MoonInfo moon=PanelSky.moonPhase(System.currentTimeMillis());
+            PanelSky.MoonInfo moon=moonCache.at(System.currentTimeMillis());
             float top=Math.min(22,contentH*.22f), availH=Math.max(24,contentH-top);
             float r=Math.max(12,Math.min(availH*.40f,contentW*.20f));
             float cx=r+6, cy=top+availH*.50f;
             WidgetCanvasDraw.drawMoonDisc(canvas,p,scratchPath,scratchRect,cx,cy,r,moon,0xfffef3c7,blend(bg,fg,.10f),muted);
             float tx=cx+r+12, tw=Math.max(20,contentW-tx);
             mediaLine(moon.name,tx,top+availH*.26f,Math.min(18,availH*.28f),fg,true,tw);
-            mediaLine("照度 "+moon.litPercent()+"%  ·  月龄 "+String.format(Locale.US,"%.1f天",moon.ageDays),tx,top+availH*.56f,Math.min(12,availH*.18f),accent,false,tw);
+            mediaLine(moon.detail,tx,top+availH*.56f,Math.min(12,availH*.18f),accent,false,tw);
             mediaLine(moon.nextEvent,tx,top+availH*.82f,Math.min(11,availH*.16f),muted,false,tw);
         }
         void deckTile(){
@@ -1128,7 +1134,7 @@ final class DesktopPanel extends ViewGroup {
                 return;
             }
             if(w.type.equals("brightness")){
-                List<PanelDeckControls.MonitorItem> mons=PanelDeckControls.monitors(controller.audioState(),w.options);
+                List<PanelDeckControls.MonitorItem> mons=paintMonitors;
                 if(mons.isEmpty()){
                     txt(!online?"电脑未连接":!controller.audioFresh()?"正在读取显示器…":"未检测到显示器",contentW/2,contentH*.56f,Math.min(13,contentH*.14f),muted,false,contentW,true);
                     return;

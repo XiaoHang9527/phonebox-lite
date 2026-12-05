@@ -37,9 +37,13 @@ Run "$bt\aapt.exe" @('package','-f','-M',"$stage\AndroidManifest.xml",'-S',"$sta
 Push-Location $dex
 try { Run "$bt\aapt.exe" @('add',$unsigned,'classes.dex') } finally { Pop-Location }
 Run "$bt\zipalign.exe" @('-f','4',$unsigned,$aligned)
-$apk=Join-Path $dist 'PhoneBox-Lite-2.3.0.apk'
+$manifest=[xml](Get-Content -LiteralPath "$PSScriptRoot/AndroidManifest.xml" -Raw)
+$version=$manifest.DocumentElement.GetAttribute('versionName','http://schemas.android.com/apk/res/android')
+if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid manifest version'}
+$name="PhoneBox-Lite-$version.apk"
+$apk=Join-Path $dist $name
 Run "$jdk\java.exe" @('-jar',"$bt\lib\apksigner.jar",'sign','--ks',$key,'--ks-key-alias','phonebox-lite','--ks-pass',"file:$pass",'--min-sdk-version','21','--v1-signing-enabled','true','--v2-signing-enabled','true','--v4-signing-enabled','false','--out',$apk,$aligned)
 Run "$jdk\java.exe" @('-jar',"$bt\lib\apksigner.jar",'verify','--verbose','--min-sdk-version','21',$apk)
 $hash=(Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  PhoneBox-Lite-2.3.0.apk" | Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
+"$hash  $name" | Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
 Write-Host "APK: $apk"

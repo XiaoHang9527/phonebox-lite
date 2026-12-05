@@ -34,7 +34,7 @@ jobs:
           curl -fsSL https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar -o .ci-tools/json-test.jar
           echo "0ebb88e8fb5122b7506d5cf1d69f1ccdb790d22a  .ci-tools/json-test.jar" | sha1sum -c -
 
-      - name: Run all 20 unit test suites
+      - name: Run all 22 unit test suites
         run: |
           mkdir -p build/test-classes
           ANDROID_JAR="${{ steps.sdk.outputs.plat }}/android.jar"
@@ -42,7 +42,7 @@ jobs:
             -d build/test-classes \
             src/cn/duhang/phoneboxlite/*.java \
             tests/*.java
-          for T in GeometryTest ControlTest FormatTest RuntimeTest AiTest AdvancedTest MonitorTest DiagnosticsTest ScenesTest CompatTest LayoutTest WeatherTest MediaProgressTest PomodoroTest DisplayGuardTest AirQualityTest DeskToolsTest StocksTest SkyTest DeckControlsTest; do
+          for T in GeometryTest ControlTest FormatTest RuntimeTest AiTest AdvancedTest MonitorTest DiagnosticsTest ScenesTest CompatTest OrientationTest LayoutTest WeatherTest MediaProgressTest PomodoroTest DisplayGuardTest AirQualityTest DeskToolsTest StocksTest SkyTest DeckControlsTest PowerSequenceTest; do
             java -cp "build/test-classes:.ci-tools/json-test.jar:$ANDROID_JAR" "cn.duhang.phoneboxlite.$T"
           done
 

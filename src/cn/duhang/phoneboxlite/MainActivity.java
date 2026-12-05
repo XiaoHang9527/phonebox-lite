@@ -13,7 +13,6 @@ import android.net.NetworkInfo;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -41,7 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    static final String APP_VERSION="2.3.0";
+    static final String APP_VERSION="2.3.2";
     private static final int REQ_NOTIF=2102;
     static final int BG=0xff0d1925,CARD=0xff172b3b,BOX=0xff253f50,FG=0xffeff7fc,
         MUTED=0xffa9bfce,TEAL=0xff50e3c2,BLUE=0xff78b6ff,YELLOW=0xffffc278,RED=0xffff9d8d;
@@ -70,6 +69,8 @@ public final class MainActivity extends Activity {
     private boolean aodActive;
     private AodClockView aodView;
     private AlertDialog activeDialog;
+    private PanelPowerSequence.Gate powerGate;
+    private void cancelPower(){if(powerGate!=null)powerGate.cancel();}
     private int pomodoroNotificationId=21001;
     private final SimpleDateFormat fmtDay=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
     private final SimpleDateFormat fmtHM=new SimpleDateFormat("HH:mm",Locale.US);
@@ -102,7 +103,8 @@ public final class MainActivity extends Activity {
     private String error="",aiError="",controlError="",statusText="";
     private boolean online,inFlight,actionBusy,destroyed,visible;boolean pairBusy;
     private int page=0,generation=0,failures=0;
-    boolean keepAwake=true,portrait=false;
+    boolean keepAwake=true;
+    private String orientationMode=PanelOrientation.LANDSCAPE;
     int brightness=60;
     private LinearLayout root,body;
     private ScrollView scroll;
@@ -148,7 +150,7 @@ public final class MainActivity extends Activity {
         deviceId=prefs.getString("device",null);
         if(deviceId==null||!deviceId.matches("[a-zA-Z0-9]{1,32}")){deviceId=UUID.randomUUID().toString().replace("-","");prefs.edit().putString("device",deviceId).apply();}
         model=PairLink.shortName(Build.MANUFACTURER+" "+Build.MODEL+" (Lite)").replaceAll("[^ -~]","_");
-        keepAwake=prefs.getBoolean("awake",true);portrait=prefs.getBoolean("portrait",false);brightness=prefs.getInt("brightness",60);
+        keepAwake=prefs.getBoolean("awake",true);orientationMode=PanelOrientation.restore(prefs.getString("orientationMode",null),prefs.getBoolean("portrait",false));brightness=prefs.getInt("brightness",60);
         try{String raw=prefs.getString("pair",null);if(raw!=null){creds=AgentClient.Credentials.read(raw);client=new AgentClient(creds,deviceId,model);}}
         catch(Exception e){creds=null;client=null;error="配对信息不可用，请重新配对";}
         confirmAllShortcuts=prefs.getBoolean("confirmAllShortcuts",false);
@@ -163,7 +165,7 @@ public final class MainActivity extends Activity {
         deskTools.restoreAll(prefs.getString("deskToolsState",null),todayKey());
         page=client==null?3:4;lastTouchAt=lastPageAt=SystemClock.elapsedRealtime();
         if(getIntent()!=null&&getIntent().getBooleanExtra("openAi",false))selectAiPage();
-        setRequestedOrientation(portrait?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        setRequestedOrientation(PanelOrientation.request(orientationMode));
         applyDisplay();build();
     }
     @Override protected void onResume(){
@@ -173,7 +175,7 @@ public final class MainActivity extends Activity {
         if(!receiverReady){try{registerReceiver(networkWatcher,new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));receiverReady=true;}catch(Exception ignored){}}ui.removeCallbacks(ticker);ui.post(ticker);
     }
     @Override protected void onPause(){
-        visible=false;comboCancel=true;touching=false;wakingTouch=false;ui.removeCallbacks(ticker);
+        visible=false;comboCancel=true;cancelPower();touching=false;wakingTouch=false;ui.removeCallbacks(ticker);
         if(receiverReady){try{unregisterReceiver(networkWatcher);}catch(Exception ignored){}receiverReady=false;}
         hardwareAlarm.gap();saveMonitorArchive(true);super.onPause();
     }
@@ -187,22 +189,50 @@ public final class MainActivity extends Activity {
         boolean changed=available!=networkAvailable||!kind.equals(networkKind);
         networkAvailable=available;networkKind=kind;
         if(changed||force){
-            comboCancel=true;networkEpoch++;online=false;layoutValidated=false;lastState=0;lastConf=0;failures=0;lastWork=0;aiTracker.gap();telemetry.gap();hardwareAlarm.gap();lastControl=lastControlAt=0;
+            comboCancel=true;cancelPower();networkEpoch++;online=false;layoutValidated=false;lastState=0;lastConf=0;failures=0;lastWork=0;aiTracker.gap();telemetry.gap();hardwareAlarm.gap();lastControl=lastControlAt=0;
             bumpDesktop();header();updateDesktop();
             if(available&&!connectionPaused)poll(true);
         }
     }
     void setConnectionPaused(boolean paused){
-        if(connectionPaused==paused)return;comboCancel=true;
+        if(connectionPaused==paused)return;comboCancel=true;cancelPower();
         connectionPaused=paused;prefs.edit().putBoolean("connectionPaused",paused).apply();
         networkEpoch++;online=false;layoutValidated=false;lastState=0;lastConf=0;failures=0;lastWork=0;aiTracker.gap();telemetry.gap();hardwareAlarm.gap();lastControl=lastControlAt=0;bumpDesktop();header();updateDesktop();
         toast(paused?"已暂停连接，保留本地布局":"正在重新连接");
         if(!paused){refreshNetwork(true);poll(true);}
     }
-    @Override protected void onDestroy(){destroyed=true;dismissActiveDialog();ui.removeCallbacksAndMessages(null);worker.shutdownNow();imageWorker.shutdownNow();weatherWorker.shutdownNow();super.onDestroy();}
-    @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);if(aodActive)enterAod();else build();}
-    void dismissActiveDialog(){if(activeDialog!=null){try{if(activeDialog.isShowing())activeDialog.dismiss();}catch(Exception ignored){}activeDialog=null;}}
-    void showTracked(AlertDialog d){if(isFinishing()||destroyed)return;dismissActiveDialog();activeDialog=d;d.show();}
+    @Override protected void onDestroy(){destroyed=true;cancelPower();comboCancel=true;dismissActiveDialog();ui.removeCallbacksAndMessages(null);worker.shutdownNow();imageWorker.shutdownNow();weatherWorker.shutdownNow();super.onDestroy();}
+    @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);cancelPower();comboCancel=true;dismissActiveDialog();touching=false;wakingTouch=false;volumeGesture=false;if(aodActive)enterAod();else build();}
+    String orientationLabel(){return PanelOrientation.label(orientationMode);}
+    void showOrientationPicker(){
+        final String[] choices={"自动（随手机传感器旋转）","锁定横屏","锁定竖屏"};
+        showTracked(new AlertDialog.Builder(this).setTitle("屏幕方向")
+            .setSingleChoiceItems(choices,PanelOrientation.index(orientationMode),new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int which){
+                d.dismiss();if(which>=0&&which<PanelOrientation.MODES.length)setOrientationMode(PanelOrientation.MODES[which]);
+            }}).setNegativeButton("取消",null).create());
+    }
+    private void setOrientationMode(String mode){
+        if(!PanelOrientation.valid(mode)||mode.equals(orientationMode))return;
+        orientationMode=mode;
+        SharedPreferences.Editor e=prefs.edit().putString("orientationMode",mode);
+        // Keep the legacy flag compatible with older builds when a fixed direction is selected.
+        if(!PanelOrientation.AUTO.equals(mode))e.putBoolean("portrait",PanelOrientation.PORTRAIT.equals(mode));
+        e.apply();
+        setRequestedOrientation(PanelOrientation.request(mode));
+        // Update the label even when the physical orientation did not change; the configuration
+        // callback rebuilds the grid again if Android reports a different aspect ratio.
+        if(!aodActive)renderPage(true);
+    }
+    void dismissActiveDialog(){AlertDialog old=activeDialog;activeDialog=null;if(old!=null){try{if(old.isShowing())old.dismiss();}catch(Exception ignored){}}}
+    void showTracked(AlertDialog d){showTracked(d,null);}
+    void showTracked(final AlertDialog d,final Runnable cleanup){
+        if(isFinishing()||destroyed)return;
+        dismissActiveDialog();activeDialog=d;
+        d.setOnDismissListener(new DialogInterface.OnDismissListener(){public void onDismiss(DialogInterface dialog){
+            if(activeDialog==d)activeDialog=null;if(cleanup!=null)cleanup.run();
+        }});
+        d.show();
+    }
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);focused=focus;if(focus)immersive();}
     private void immersive(){getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|
         View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
@@ -301,7 +331,7 @@ public final class MainActivity extends Activity {
         if(desktopLayout==null)return;
         final java.util.List<PanelLayout.Page> list=desktopLayout.pages;
         String[] names=new String[list.size()];for(int i=0;i<names.length;i++)names[i]=list.get(i).title;
-        new AlertDialog.Builder(this).setTitle("选择页面").setItems(names,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int i){desktopPage=list.get(i).id;renderPage(false);poll(online);}}).setNegativeButton("取消",null).show();
+        showTracked(new AlertDialog.Builder(this).setTitle("选择页面").setItems(names,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int i){desktopPage=list.get(i).id;renderPage(false);poll(online);}}).setNegativeButton("取消",null).create());
     }
     boolean canDashboardAction(){return online&&layoutValidated&&lastStateAt>0&&SystemClock.elapsedRealtime()-lastStateAt<=12000&&networkAvailable&&!connectionPaused&&!actionBusy&&!pairBusy&&client!=null;}
     void setVolumeGesture(boolean active){volumeGesture=active;}
@@ -328,7 +358,7 @@ public final class MainActivity extends Activity {
     }
     void showAiHistory(){
         StringBuilder b=new StringBuilder();for(String item:aiHistory){if(b.length()>0)b.append("\n\n");b.append(item);}
-        new AlertDialog.Builder(this).setTitle("本次运行 AI 提醒").setMessage(b.length()==0?"暂无提醒。本次运行发现的任务状态变化和额度告警会显示在这里。":b.toString()).setPositiveButton("关闭",null).setNeutralButton("测试提醒",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){publishAiAlert(new PanelAi.Alert(0,"PhoneBox Lite 测试提醒","本机通知测试，不代表真实 AI 任务或额度变化。"));}}).show();
+        showTracked(new AlertDialog.Builder(this).setTitle("本次运行 AI 提醒").setMessage(b.length()==0?"暂无提醒。本次运行发现的任务状态变化和额度告警会显示在这里。":b.toString()).setPositiveButton("关闭",null).setNeutralButton("测试提醒",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){publishAiAlert(new PanelAi.Alert(0,"PhoneBox Lite 测试提醒","本机通知测试，不代表真实 AI 任务或额度变化。"));}}).create());
     }
     private void loadAiMarks(){
         aiTracker.marks.clear();try{
@@ -371,15 +401,15 @@ public final class MainActivity extends Activity {
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             Intent intent=new Intent(this,MainActivity.class);intent.putExtra("openAi",true);intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent open=PendingIntent.getActivity(this,16000,intent,CompatHelper.pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT));
-            Notification.Builder b=CompatHelper.newNotificationBuilder(this,CompatHelper.CH_AI).setSmallIcon(getApplicationInfo().icon).setContentTitle(a.title).setContentText(a.body).setStyle(new Notification.BigTextStyle().bigText(a.body)).setContentIntent(open).setAutoCancel(true).setWhen(System.currentTimeMillis());
+            boolean sound=desktopLayout!=null&&desktopLayout.finishSound,vibrate=desktopLayout!=null&&desktopLayout.vibrate;
+            if(!CompatHelper.notificationsEnabled(this))return;
+            Notification.Builder b=CompatHelper.newNotificationBuilder(this,CompatHelper.CH_AI,sound,vibrate).setSmallIcon(getApplicationInfo().icon).setContentTitle(a.title).setContentText(a.body).setStyle(new Notification.BigTextStyle().bigText(a.body)).setContentIntent(open).setAutoCancel(true).setWhen(System.currentTimeMillis());
             int defaults=0;if(desktopLayout!=null&&desktopLayout.vibrate)defaults|=Notification.DEFAULT_VIBRATE;if(desktopLayout!=null&&desktopLayout.finishSound)defaults|=Notification.DEFAULT_SOUND;
-            b.setDefaults(defaults);if(nm!=null)nm.notify(aiNotificationId++,b.build());if(aiNotificationId>16030)aiNotificationId=16001;
+            if(Build.VERSION.SDK_INT<26)b.setDefaults(defaults);if(nm!=null)nm.notify(aiNotificationId++,b.build());if(aiNotificationId>16030)aiNotificationId=16001;
         }catch(Exception ignored){}
     }
     void ensureNotificationPermission(){
-        if(!CompatHelper.hasPermission(this,CompatHelper.PERM_POST_NOTIFICATIONS)){
-            CompatHelper.requestPermissions(this,new String[]{CompatHelper.PERM_POST_NOTIFICATIONS},REQ_NOTIF);
-        }
+        if(!CompatHelper.notificationsEnabled(this))toast("系统通知未启用，请在设置中打开系统通知权限");
     }
     void dashboardShortcut(String id,boolean hold){
         if(!canDashboardAction()){toast("电脑未连接或正在处理操作");return;}
@@ -559,11 +589,13 @@ public final class MainActivity extends Activity {
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             Intent intent=new Intent(this,MainActivity.class);intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent open=PendingIntent.getActivity(this,21000,intent,CompatHelper.pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT));
-            Notification.Builder b=CompatHelper.newNotificationBuilder(this,CompatHelper.CH_TIMER).setSmallIcon(getApplicationInfo().icon)
+            boolean sound=desktopLayout!=null&&desktopLayout.finishSound,vibrate=desktopLayout==null||desktopLayout.vibrate;
+            if(!CompatHelper.notificationsEnabled(this))return;
+            Notification.Builder b=CompatHelper.newNotificationBuilder(this,CompatHelper.CH_TIMER,sound,vibrate).setSmallIcon(getApplicationInfo().icon)
                 .setContentTitle(title).setContentText(body).setContentIntent(open).setAutoCancel(true).setWhen(System.currentTimeMillis());
             int defaults=0;if(desktopLayout==null||desktopLayout.vibrate)defaults|=Notification.DEFAULT_VIBRATE;
             if(desktopLayout!=null&&desktopLayout.finishSound)defaults|=Notification.DEFAULT_SOUND;
-            b.setDefaults(defaults);
+            if(Build.VERSION.SDK_INT<26)b.setDefaults(defaults);
             if(nm!=null)nm.notify(pomodoroNotificationId++,b.build());
             if(pomodoroNotificationId>21020)pomodoroNotificationId=21001;
         }catch(Exception ignored){}
@@ -608,44 +640,50 @@ public final class MainActivity extends Activity {
         runCommand(name,path,confirm);
     }
     void dashboardPowerControl(final String action){
-        if(!canDashboardAction()){toast("电脑未连接或正在处理操作");return;}
+        if(!canDashboardAction()||!audioFresh()){toast("电脑未连接或控制状态已过期");return;}
         if(!PanelDeckControls.allowPower(controlState)){toast("需在电脑端开启电源控制权限");return;}
-        final String armPath=PanelDeckControls.powerArmPath(action);
-        if(armPath==null)return;
-        final String label=PanelDeckControls.powerActionLabel(action);
-        final String expectedVersion=ApiData.str(config,"version","");
+        if(PanelDeckControls.powerArmPath(action)==null)return;
+        final String label=PanelDeckControls.powerActionLabel(action),version=ApiData.str(config,"version","");
+        final AgentClient expected=client;
+        if(version.isEmpty())return;
         showTracked(new AlertDialog.Builder(this).setTitle("确认执行电源操作？")
-            .setMessage("将在已配对电脑上执行「"+label+"」。\n操作不可撤销，请确认当前电脑无未保存工作。")
+            .setMessage("将在已配对电脑上执行「"+label+"」。请保存工作。确认后至少等待 1.7 秒，可取消尚未发出的执行指令。")
             .setNegativeButton("取消",null)
             .setPositiveButton("确认"+label,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){
-                if(!expectedVersion.equals(ApiData.str(config,"version",""))){toast("电脑配置已更新，请重试");return;}
-                if(!canDashboardAction()){toast("电脑未连接或正在处理操作");return;}
-                final AgentClient link=client;final int gen=generation;actionBusy=true;controlError="正在执行："+label;bumpDesktop();updateDesktop();
-                worker.execute(new Runnable(){public void run(){
-                    String msg;boolean ok=false,unknown=false;
-                    try{
-                        JSONObject armed=link.post(armPath);
-                        String lease=armed==null?"":armed.optString("lease","");
-                        String execPath=PanelDeckControls.powerExecPath(action,lease);
-                        if(!armed.optBoolean("ok",false)||execPath==null){
-                            msg=ApiData.str(armed,"error","电脑未授权电源操作");
-                        }else{
-                            JSONObject res=link.post(execPath);
-                            if(res.has("ok")&&!res.optBoolean("ok",false))msg=ApiData.str(res,"error","电脑拒绝执行"+label);
-                            else{msg="已确认："+label;ok=true;}
-                        }
-                    }catch(Exception e){unknown=e instanceof AgentClient.UnknownAction;msg=error(e);}
-                    final String result=msg;final boolean success=ok,uncertain=unknown;
-                    ui.post(new Runnable(){public void run(){
-                        if(destroyed||gen!=generation)return;
-                        actionBusy=false;controlError=result;
-                        recordCommand(label,success?"已确认":uncertain?"未确认":"失败");
-                        bumpDesktop();updateDesktop();toast(result);
-                        if(!success)alert("操作未确认",result);
-                        lastControl=0;poll(true);
-                    }});
-                }});
+                if(expected!=client||!version.equals(ApiData.str(config,"version",""))||!canDashboardAction()||!audioFresh()||!PanelDeckControls.allowPower(controlState)){
+                    toast("连接、配置或授权已变化，请重新确认");return;
+                }
+                startPower(action,label,version,expected);
             }}).create());
+    }
+    private void startPower(final String action,final String label,final String version,final AgentClient link){
+        final int gen=generation;final PanelPowerSequence.Gate gate=new PanelPowerSequence.Gate();powerGate=gate;
+        actionBusy=true;controlError="正在确认："+label;bumpDesktop();updateDesktop();
+        final AlertDialog progress=new AlertDialog.Builder(this).setTitle("正在确认电源操作")
+            .setMessage("正在验证电脑配置与电源权限，随后等待安全租约。尚未发出的执行指令可以取消。")
+            .setNegativeButton("取消",null).setCancelable(false).create();
+        showTracked(progress,new Runnable(){public void run(){gate.cancel();}});
+        progress.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(new View.OnClickListener(){public void onClick(View v){
+            progress.setMessage(gate.cancel()?"正在取消，未发送的执行指令不会发出。":"执行指令已经进入发送阶段，无法撤销，等待结果。");v.setEnabled(false);
+        }});
+        worker.execute(new Runnable(){public void run(){
+            final PanelPowerSequence.Result result=PanelPowerSequence.execute(action,gate,new PanelPowerSequence.Transport(){
+                public long now(){return SystemClock.elapsedRealtime();}
+                public void waitMs(long ms)throws Exception{Thread.sleep(ms);}
+                public boolean validate()throws Exception{
+                    if(gate.cancelled()||Thread.currentThread().isInterrupted())return false;
+                    JSONObject fresh=link.get("/api/config");if(!version.equals(ApiData.str(fresh,"version","")))return false;
+                    return !gate.cancelled()&&PanelDeckControls.allowPower(link.get("/api/controls/state"));
+                }
+                public JSONObject post(String path)throws Exception{return link.post(path);}
+            });
+            ui.post(new Runnable(){public void run(){
+                if(destroyed||gen!=generation||powerGate!=gate)return;
+                powerGate=null;actionBusy=false;controlError=result.detail;recordCommand(label,result.detail);
+                if(progress.isShowing())progress.dismiss();bumpDesktop();updateDesktop();toast(result.detail);
+                lastControl=0;if(visible)poll(true);
+            }});
+        }});
     }
     private void enterAod(){
         aodActive=true;dashboardVisible=false;
@@ -727,11 +765,10 @@ public final class MainActivity extends Activity {
         }catch(Exception e){toast("无法构建音频指令");}
     }
     void showAudioMixer(){
-        AudioMixerView view=new AudioMixerView(this,"all",null,FG,MUTED,TEAL,CARD);audioDialogView=view;
+        final AudioMixerView view=new AudioMixerView(this,"all",null,FG,MUTED,TEAL,CARD);
         LinearLayout host=column();host.setPadding(dp(8),0,dp(8),0);host.addView(view,new LinearLayout.LayoutParams(-1,dp(230)));
         AlertDialog d=new AlertDialog.Builder(this).setTitle("电脑音频").setView(host).setPositiveButton("关闭",null).create();
-        d.setOnDismissListener(new DialogInterface.OnDismissListener(){public void onDismiss(DialogInterface dialog){audioDialogView=null;}});
-        view.update(controlState,audioFresh());d.show();lastControl=0;poll(true);
+        view.update(controlState,audioFresh());showTracked(d,new Runnable(){public void run(){if(audioDialogView==view)audioDialogView=null;}});audioDialogView=view;lastControl=0;poll(true);
     }
     private void loadMonitorArchive(){
         archive.clear();archiveDirty=false;archiveSavedAt=0;archiveOwner=creds==null?"":creds.pin;
@@ -759,14 +796,15 @@ public final class MainActivity extends Activity {
         try{NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             Intent intent=new Intent(this,MainActivity.class);intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent open=PendingIntent.getActivity(this,18000,intent,CompatHelper.pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT));
-            Notification.Builder b=CompatHelper.newNotificationBuilder(this,CompatHelper.CH_HW).setSmallIcon(getApplicationInfo().icon).setContentTitle(title).setContentText(msg).setContentIntent(open).setAutoCancel(true).setWhen(System.currentTimeMillis());
+            if(!CompatHelper.notificationsEnabled(this))return;
+            Notification.Builder b=CompatHelper.newNotificationBuilder(this,CompatHelper.CH_HW,false,false).setSmallIcon(getApplicationInfo().icon).setContentTitle(title).setContentText(msg).setContentIntent(open).setAutoCancel(true).setWhen(System.currentTimeMillis());
             if(nm!=null)nm.notify(hardwareNotificationId++,b.build());if(hardwareNotificationId>18020)hardwareNotificationId=18001;
         }catch(Exception ignored){}
     }
     void showHardwareAlertsDialog(){PanelDialogs.showHardwareAlerts(this,hardwareAlertsEnabled,hardwareAlarm,hardwareHistory);}
     void configureHardwareAlertsDialog(){
         PanelDialogs.configureHardwareAlerts(this,hardwareAlertsEnabled,hardwareAlarm,prefs,new Runnable(){public void run(){
-            hardwareAlertsEnabled=prefs.getBoolean("hardwareAlerts",false);toast("硬件提醒设置已保存");
+            hardwareAlertsEnabled=prefs.getBoolean("hardwareAlerts",false);toast("硬件提醒设置已保存");if(hardwareAlertsEnabled)ensureNotificationPermission();
         }});
     }
     private void showHardwareAlerts(){showHardwareAlertsDialog();}
@@ -834,9 +872,10 @@ public final class MainActivity extends Activity {
         final TextView data=text(diagnosticText(),14,FG,false);data.setPadding(dp(16),dp(8),dp(16),dp(8));
         ScrollView sc=new ScrollView(this);sc.addView(data);
         final AlertDialog d=new AlertDialog.Builder(this).setTitle("连接与手机诊断").setView(sc).setPositiveButton("关闭",null).setNeutralButton("立即刷新",null).create();
-        showTracked(d);final Runnable refresh=new Runnable(){public void run(){if(!d.isShowing()||destroyed)return;data.setText(diagnosticText());ui.postDelayed(this,2000);}};
+        final Runnable refresh=new Runnable(){public void run(){if(!d.isShowing()||destroyed)return;data.setText(diagnosticText());ui.postDelayed(this,2000);}};
+        showTracked(d,new Runnable(){public void run(){ui.removeCallbacks(refresh);}});
         d.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener(){public void onClick(View v){phoneSampleAt=-30000;poll(true);data.setText(diagnosticText());}});
-        d.setOnDismissListener(new DialogInterface.OnDismissListener(){public void onDismiss(DialogInterface dialog){ui.removeCallbacks(refresh);}});ui.postDelayed(refresh,2000);
+        ui.postDelayed(refresh,2000);
     }
     private void dashboardMenu(){
         final String[] names={"场景切换","夜间极简时钟（AOD）","组合快捷指令","AI 工作台","电脑控制","监控与提醒","连接与维护","设置"};
@@ -875,7 +914,7 @@ public final class MainActivity extends Activity {
     }
     private void showPagePicker(){
         if(desktopLayout==null)return;final List<PanelLayout.Page> pages=new ArrayList<PanelLayout.Page>(desktopLayout.pages);String[] names=new String[pages.size()];
-        for(int n=0;n<names.length;n++)names[n]=pages.get(n).title;new AlertDialog.Builder(this).setTitle("全部页面").setItems(names,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){openDashboardPage(pages.get(n).id);}}).setNegativeButton("取消",null).show();
+        for(int n=0;n<names.length;n++)names[n]=pages.get(n).title;showTracked(new AlertDialog.Builder(this).setTitle("全部页面").setItems(names,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){openDashboardPage(pages.get(n).id);}}).setNegativeButton("取消",null).create());
     }
     private void loadCombo(){
         comboSteps.clear();comboOwner=creds==null?"":creds.pin;if(comboOwner.isEmpty())return;
@@ -898,14 +937,14 @@ public final class MainActivity extends Activity {
         final ArrayList<String> ids=new ArrayList<String>();ArrayList<String> labels=new ArrayList<String>();JSONArray a=shortcutList(config);
         for(int n=0;n<a.length();n++){JSONObject item=a.optJSONObject(n);if(comboEligible(item)&&!comboSteps.contains(item.optString("id"))){ids.add(item.optString("id"));labels.add(ApiData.str(item,"label",item.optString("id")));}}
         if(ids.isEmpty()){toast("没有其他可组合的应用启动快捷项");showCombo();return;}
-        new AlertDialog.Builder(this).setTitle("添加下一步").setItems(labels.toArray(new String[labels.size()]),new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){if(comboSteps.size()<PanelScenes.MAX_STEPS){comboSteps.add(ids.get(n));saveCombo();}showCombo();}}).setNegativeButton("返回",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){showCombo();}}).show();
+        showTracked(new AlertDialog.Builder(this).setTitle("添加下一步").setItems(labels.toArray(new String[labels.size()]),new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){if(comboSteps.size()<PanelScenes.MAX_STEPS){comboSteps.add(ids.get(n));saveCombo();}showCombo();}}).setNegativeButton("返回",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){showCombo();}}).create());
     }
     private void confirmCombo(){
         if(!canDashboardAction()||!PanelScenes.validPlan(comboSteps)){toast("组合不可执行，请检查连接");return;}
         final ArrayList<String> ids=new ArrayList<String>(comboSteps);final String version=ApiData.str(config,"version","");if(version.isEmpty()){toast("配置版本未知");return;}
         StringBuilder b=new StringBuilder();for(int n=0;n<ids.size();n++){String id=ids.get(n);if(!comboEligible(PanelActions.find(shortcutList(config),id))){toast("组合含已失效的指令");return;}b.append(n+1).append(". ").append(stepName(id)).append("\n");}
         b.append("\n仅发送应用启动请求；Agent 接受不代表应用已成功打开。出错或取消即停止剩余步骤；已经发送的动作不可撤销。");
-        new AlertDialog.Builder(this).setTitle("确认执行组合？").setMessage(b.toString()).setNegativeButton("取消",null).setPositiveButton("执行",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){startCombo(ids,version);}}).show();
+        showTracked(new AlertDialog.Builder(this).setTitle("确认执行组合？").setMessage(b.toString()).setNegativeButton("取消",null).setPositiveButton("执行",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){startCombo(ids,version);}}).create());
     }
     private String comboResult(String reason){if(reason.equals("complete"))return "全部请求已获 Agent 受理";if(reason.equals("cancelled"))return "已取消剩余步骤";if(reason.equals("stale"))return "电脑配置已变更，停止";if(reason.equals("rejected"))return "Agent 拒绝请求，停止";if(reason.equals("validation_failed"))return "无法验证连接或配置，停止";if(reason.equals("unconfirmed"))return "请求结果未确认，停止且不重试";return "组合无效";}
     private void startCombo(final ArrayList<String> ids,final String version){
@@ -913,7 +952,8 @@ public final class MainActivity extends Activity {
         final AgentClient link=client;final int gen=generation;final java.util.HashMap<String,String> labels=new java.util.HashMap<String,String>();for(String id:ids)labels.put(id,stepName(id));
         comboRunning=true;comboCancel=false;actionBusy=true;
         final TextView progress=text("正在验证配置…",14,FG,false);progress.setPadding(dp(18),dp(12),dp(18),dp(12));
-        final AlertDialog d=new AlertDialog.Builder(this).setTitle("组合执行进度").setView(progress).setNegativeButton("停止剩余步骤",null).setCancelable(false).create();d.show();
+        final AlertDialog d=new AlertDialog.Builder(this).setTitle("组合执行进度").setView(progress).setNegativeButton("停止剩余步骤",null).setCancelable(false).create();
+        showTracked(d,new Runnable(){public void run(){if(comboRunning)comboCancel=true;}});
         d.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(new View.OnClickListener(){public void onClick(View v){comboCancel=true;progress.append("\n正在停止，已发出的请求不会撤销。");v.setEnabled(false);}});
         header();updateDesktop();
         worker.execute(new Runnable(){public void run(){
@@ -945,7 +985,7 @@ public final class MainActivity extends Activity {
         if(side&&desktopLayout.navSide.equals("left"))root.addView(nav,new LinearLayout.LayoutParams(dp(desktopLayout.navMode.equals("bar")?84:54),-1));
         root.addView(desktopPanel,side?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));
         if(side&&desktopLayout.navSide.equals("right"))root.addView(nav,new LinearLayout.LayoutParams(dp(desktopLayout.navMode.equals("bar")?84:54),-1));
-        if(!side)root.addView(nav,new LinearLayout.LayoutParams(-1,dp(desktopLayout.navMode.equals("bar")?38:28)));
+        if(!side)root.addView(nav,new LinearLayout.LayoutParams(-1,dp(desktopLayout.navMode.equals("bar")?40:36)));
         header();updateDesktop();immersive();
     }
     private LinearLayout buildDashboardNav(PanelLayout.Page current,boolean side){
@@ -966,20 +1006,34 @@ public final class MainActivity extends Activity {
             }else{
                 if(!side){
                     TextView title=dashboardNav(current.title,new View.OnClickListener(){public void onClick(View v){chooseDashboard();}});
-                    title.setTextSize(11);nav.addView(title,new LinearLayout.LayoutParams(0,-1,1));
+                    title.setTextSize(11);int titleWidth=PanelLayout.bound(getResources().getConfiguration().screenWidthDp/7,38,84);nav.addView(title,new LinearLayout.LayoutParams(dp(titleWidth),-1));
+                    title.setContentDescription("当前页面："+current.title+"，点按选择页面");
                 }
+                View selectedDot=null;
                 for(final PanelLayout.Page p:desktopLayout.pages){
                     TextView dot=dashboardNav(p==current?"●":"○",new View.OnClickListener(){public void onClick(View v){openDashboardPage(p.id);}});
                     dot.setContentDescription(p.title);dot.setTextSize(13);dot.setTextColor(p==current?accent:DesktopPanel.themeText(desktopLayout.theme));
                     items.addView(dot,side?new LinearLayout.LayoutParams(-1,dp(30)):new LinearLayout.LayoutParams(dp(23),-1));
+                    if(p==current)selectedDot=dot;
                 }
-                nav.addView(items,side?new LinearLayout.LayoutParams(-1,0,1):new LinearLayout.LayoutParams(-2,-1));
-                if(!side)nav.addView(new View(this),new LinearLayout.LayoutParams(0,-1,1));
+                final View selected=selectedDot;
+                if(side){
+                    final ScrollView sc=new ScrollView(this);sc.setVerticalScrollBarEnabled(false);sc.setFillViewport(true);
+                    sc.addView(items,new ScrollView.LayoutParams(-1,-2));nav.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+                    if(selected!=null)sc.post(new Runnable(){public void run(){sc.scrollTo(0,Math.max(0,selected.getTop()-(sc.getHeight()-selected.getHeight())/2));}});
+                }else{
+                    final HorizontalScrollView sc=new HorizontalScrollView(this);sc.setHorizontalScrollBarEnabled(false);sc.setFillViewport(true);
+                    sc.addView(items,new HorizontalScrollView.LayoutParams(-2,-1));nav.addView(sc,new LinearLayout.LayoutParams(0,-1,1));
+                    if(selected!=null)sc.post(new Runnable(){public void run(){sc.scrollTo(Math.max(0,selected.getLeft()-(sc.getWidth()-selected.getWidth())/2),0);}});
+                }
             }
         }else nav.addView(new View(this),side?new LinearLayout.LayoutParams(-1,0,1):new LinearLayout.LayoutParams(0,-1,1));
         dashboardStatus=dashboardNav(online?"在线":"离线",new View.OnClickListener(){public void onClick(View v){showDiagnostics();}});dashboardStatus.setTextSize(11);nav.addView(dashboardStatus,side?new LinearLayout.LayoutParams(-1,dp(25)):new LinearLayout.LayoutParams(dp(46),-1));
         TextView scene=dashboardNav("场景",new View.OnClickListener(){public void onClick(View v){showScenes();}});
         nav.addView(scene,side?new LinearLayout.LayoutParams(-1,dp(33)):new LinearLayout.LayoutParams(dp(40),-1));
+        TextView orientation=dashboardNav(orientationLabel(),new View.OnClickListener(){public void onClick(View v){showOrientationPicker();}});
+        orientation.setTextColor(accent);orientation.setContentDescription("屏幕方向："+orientationLabel()+"，点按切换自动、横屏或竖屏");
+        nav.addView(orientation,side?new LinearLayout.LayoutParams(-1,dp(36)):new LinearLayout.LayoutParams(dp(44),-1));
         TextView menu=dashboardNav("菜单",new View.OnClickListener(){public void onClick(View v){dashboardMenu();}});
         nav.addView(menu,side?new LinearLayout.LayoutParams(-1,dp(40)):new LinearLayout.LayoutParams(dp(48),-1));return nav;
     }
@@ -1140,6 +1194,7 @@ public final class MainActivity extends Activity {
         }catch(Exception e){alert("保存失败","无法保存本机配对，请重新配对。");}
     }
     private void reset(){
+        cancelPower();powerGate=null;
         inFlight=false;actionBusy=false;pairBusy=false;online=false;layoutValidated=false;cachedAt=0;shownPage="";networkEpoch++;panelAssets=new PanelAssets();imageBusy=false;failures=0;lastState=lastContent=lastAi=lastWork=lastWorkAt=lastMedia=lastConf=lastProcs=0;aiTracker.reset();aiHistory.clear();
         state=quota=work=config=apps=media=procs=controlState=batteriesData=null;stocksData=null;stockMinutesMap.clear();mediaProgress.reset();weatherData=null;weatherFailed=false;weatherFailAt=0;weatherForKey="";airData=null;airFailed=false;airFailAt=0;airForKey="";lastBatteries=lastAppsPoll=lastStocks=0;bumpDesktop();comboCancel=true;comboRunning=false;scenePinned=false;loadCombo();diagnostics.clear(SystemClock.elapsedRealtime());lastQuotaAt=lastStateAt=0;quotaFetchFailed=workFetchFailed=false;aiRefreshPending=false;telemetry.clear();hardwareAlarm.reset();monitorRun="";hardwareHistory.clear();loadMonitorArchive();lastControl=lastControlAt=0;commandHistory.clear();commandFeedback="";commandFeedbackAt=0;desktopLayout=null;desktopPage="";error=aiError=controlError="";
     }
@@ -1282,7 +1337,7 @@ public final class MainActivity extends Activity {
                     observeAi(r.workTried&&r.work!=null,r.aiTried&&r.quota!=null);
                     if(!r.controlError.isEmpty())controlError=r.controlError;else if(r.mediaTried||r.configTried)controlError="";
                     bumpDesktop();
-                }else {boolean changed=online;online=false;layoutValidated=false;aiTracker.gap();telemetry.gap();hardwareAlarm.gap();lastControlAt=0;failures=Math.min(30,failures+1);error=r.stateError;if(changed)bumpDesktop();}
+                }else {boolean changed=online;cancelPower();online=false;layoutValidated=false;aiTracker.gap();telemetry.gap();hardwareAlarm.gap();lastControlAt=0;failures=Math.min(30,failures+1);error=r.stateError;if(changed)bumpDesktop();}
                 header();updateDesktop();
                 // Only update settings page on manual render; its controls must not be rebuilt by polling.
             }});

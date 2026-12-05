@@ -35,6 +35,11 @@ public final class CompatTest {
         // Channel IDs non-empty and distinct
         ok(!CompatHelper.CH_AI.equals(CompatHelper.CH_TIMER)&&!CompatHelper.CH_TIMER.equals(CompatHelper.CH_HW),"distinct notification channel IDs");
 
+        java.util.HashSet<String> channels=new java.util.HashSet<String>();
+        for(String baseId:new String[]{CompatHelper.CH_AI,CompatHelper.CH_TIMER,CompatHelper.CH_HW})for(boolean snd:new boolean[]{false,true})for(boolean vib:new boolean[]{false,true})
+            ok(channels.add(CompatHelper.channelId(baseId,snd,vib)),"unique category/sound/vibration channel");
+        eq(CompatHelper.channelId(CompatHelper.CH_AI,false,false),"phonebox_ai_v2_qn","quiet channel id");
+        eq(CompatHelper.channelId(CompatHelper.CH_TIMER,true,true),"phonebox_timer_v2_sv","audible vibrating channel id");
         System.out.println("CompatTest: "+checks+" assertions passed");
     }
 }

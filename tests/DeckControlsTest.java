@@ -25,17 +25,17 @@ public final class DeckControlsTest {
 
         // Audio output & input devices
         JSONObject state=new JSONObject()
-            .put("allowPower",false)
+            .put("allowPower",false).put("platform","windows")
             .put("audio",new JSONObject()
                 .put("available",true)
                 .put("defaults",new JSONObject().put("output:1","dev-2"))
                 .put("devices",new JSONArray()
-                    .put(new JSONObject().put("id","dev-1").put("name","Speakers (Realtek)").put("direction","output").put("default",true))
-                    .put(new JSONObject().put("id","dev-2").put("name","Headset").put("direction","output").put("default",false))
-                    .put(new JSONObject().put("id","mic-1").put("name","USB Mic").put("direction","input").put("default",true))))
+                    .put(new JSONObject().put("id","dev-1").put("name","Speakers (Realtek)").put("direction","output").put("default",true).put("canControl",true))
+                    .put(new JSONObject().put("id","dev-2").put("name","Headset").put("direction","output").put("default",false).put("canControl",false))
+                    .put(new JSONObject().put("id","mic-1").put("name","USB Mic").put("direction","input").put("default",true).put("canControl",true))))
             .put("powerPlans",new JSONArray()
-                .put(new JSONObject().put("id","plan-bal").put("name","平衡").put("active",true))
-                .put(new JSONObject().put("id","plan-perf").put("name","高性能").put("active",false)))
+                .put(new JSONObject().put("id","plan-bal").put("name","平衡").put("active",true).put("available",true))
+                .put(new JSONObject().put("id","plan-perf").put("name","高性能").put("active",false).put("available",false)))
             .put("monitors",new JSONArray()
                 .put(new JSONObject().put("id","\\\\.\\DISPLAY1").put("name","\\\\.\\DISPLAY1 (primary)").put("brightness",65))
                 .put(new JSONObject().put("id","\\\\.\\DISPLAY2").put("name","\\\\.\\DISPLAY2").put("brightness",JSONObject.NULL)));
@@ -91,6 +91,15 @@ public final class DeckControlsTest {
         ok(PanelDeckControls.powerExecPath("shutdown","")==null,"empty lease rejected");
         eq(PanelDeckControls.powerActionLabel("shutdown"),"关机","shutdown Chinese label");
 
+        ok(outs.get(0).available&&!outs.get(1).available,"audio availability preserved");
+        ok(plans.get(0).available&&!plans.get(1).available,"plan availability preserved");
+        ok(PanelDeckControls.findChoice(outs,"dev-2")==outs.get(1),"stable choice ID");
+        ok(PanelDeckControls.findMonitor(mons,mons.get(1).id)==mons.get(1),"stable monitor ID");
+        ok(PanelDeckControls.findMonitor(mons,"removed")==null,"removed monitor not selected");
+        state.put("hardwareLoading",true);
+        ok(!PanelDeckControls.powerPlans(state).get(0).available,"disable loading power plan");
+        ok(!PanelDeckControls.monitors(state,new JSONObject()).get(0).controllable,"disable loading DDC");
+        state.put("platform","linux");ok(PanelDeckControls.audioDevices(state,false,opts).isEmpty(),"no Windows device switch on Linux");
         System.out.println("DeckControlsTest: "+checks+" assertions passed");
     }
 }

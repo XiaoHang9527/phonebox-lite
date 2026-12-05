@@ -108,8 +108,8 @@ final class PanelDialogs {
             stat.addView(UiKit.text(act,"统计时间 "+(t>0?stamp(t):"—")+"；不代表当前正在运行。",11,UiKit.MUTED,false));
         }
         ScrollView scroll=new ScrollView(act);scroll.addView(content);
-        new AlertDialog.Builder(act).setTitle("AI 工作台详情").setView(scroll).setPositiveButton("关闭",null)
-            .setNeutralButton("刷新",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){act.dashboardRefreshAi();}}).show();
+        act.showTracked(new AlertDialog.Builder(act).setTitle("AI 工作台详情").setView(scroll).setPositiveButton("关闭",null)
+            .setNeutralButton("刷新",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){act.dashboardRefreshAi();}}).create());
     }
 
     private static int aiRank(JSONObject s,long now){
@@ -125,8 +125,8 @@ final class PanelDialogs {
         b.addView(UiKit.text(act,"最低 "+PanelMetrics.format(key,s.min())+"  ·  平均 "+PanelMetrics.format(key,s.average())+"  ·  峰值 "+PanelMetrics.format(key,s.max()),14,UiKit.FG,true));
         b.addView(new MetricTrace(act,s),new LinearLayout.LayoutParams(-1,UiKit.dp(act,145)));
         if(durable&&s.times.length>0)b.addView(UiKit.text(act,stamp(s.times[0])+"  →  "+stamp(s.times[s.times.length-1])+" · 分钟均值",11,UiKit.MUTED,false));
-        new AlertDialog.Builder(act).setTitle(PanelMetrics.label(key)+" 历史").setView(b).setPositiveButton("关闭",null)
-            .setNeutralButton(durable?"15分钟":"24小时",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){act.showMetricHistoryMode(key,!durable);}}).show();
+        act.showTracked(new AlertDialog.Builder(act).setTitle(PanelMetrics.label(key)+" 历史").setView(b).setPositiveButton("关闭",null)
+            .setNeutralButton(durable?"15分钟":"24小时",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){act.showMetricHistoryMode(key,!durable);}}).create());
     }
 
     static void showMonitorHistory(final MainActivity act,PanelTelemetry telemetry,MonitorArchive archive,boolean hardwareAlertsEnabled,List<String> commandHistory){
@@ -145,7 +145,7 @@ final class PanelDialogs {
         if(commandHistory.isEmpty())content.addView(UiKit.text(act,"暂无本次运行的控制操作",12,UiKit.MUTED,false));
         else for(String x:commandHistory)content.addView(UiKit.text(act,x,12,UiKit.FG,false));
         ScrollView sc=new ScrollView(act);sc.addView(content);
-        new AlertDialog.Builder(act).setTitle("监控与操作记录").setView(sc).setPositiveButton("关闭",null).show();
+        act.showTracked(new AlertDialog.Builder(act).setTitle("监控与操作记录").setView(sc).setPositiveButton("关闭",null).create());
     }
 
     static void showHardwareAlerts(final MainActivity act,boolean enabled,MonitorAlarm alarm,List<String> history){
@@ -153,8 +153,8 @@ final class PanelDialogs {
         for(int i=0;i<MonitorAlarm.KEYS.length;i++)b.append("\n").append(PanelMetrics.label(MonitorAlarm.KEYS[i])).append(" ≥ ").append(alarm.limits[i]).append(i<3?"%":"°C");
         b.append("\n\n本次运行提醒记录：");if(history.isEmpty())b.append("\n暂无");
         for(String entry:history)b.append("\n").append(entry);
-        new AlertDialog.Builder(act).setTitle("硬件异常提醒").setMessage(b.toString()).setPositiveButton("关闭",null)
-            .setNeutralButton("设置",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){act.configureHardwareAlertsDialog();}}).show();
+        act.showTracked(new AlertDialog.Builder(act).setTitle("硬件异常提醒").setMessage(b.toString()).setPositiveButton("关闭",null)
+            .setNeutralButton("设置",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){act.configureHardwareAlertsDialog();}}).create());
     }
 
     static void configureHardwareAlerts(final MainActivity act,boolean enabled,final MonitorAlarm alarm,final SharedPreferences prefs,final Runnable onSaved){
@@ -171,7 +171,7 @@ final class PanelDialogs {
         }
         ScrollView scroll=new ScrollView(act);scroll.addView(wrap);
         final AlertDialog d=new AlertDialog.Builder(act).setTitle("硬件提醒设置").setView(scroll).setNegativeButton("取消",null).setPositiveButton("保存",null).create();
-        d.show();
+        act.showTracked(d);
         d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener(){public void onClick(View v){
             int[] next=new int[inputs.length];
             for(int i=0;i<inputs.length;i++){
@@ -209,6 +209,6 @@ final class PanelDialogs {
             public void onTextChanged(CharSequence s,int start,int before,int count){filter.run();}
             public void afterTextChanged(Editable e){}
         });
-        filter.run();dialog.show();dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        filter.run();act.showTracked(dialog);dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
     }
 }

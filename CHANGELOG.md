@@ -2,6 +2,21 @@
 
 All notable changes to PhoneBox Lite are documented in this file.
 
+## [2.3.2] - 2026-12-05
+### Added
+- Dashboard orientation shortcut: sensor automatic rotation, locked landscape, locked portrait.
+- Legacy orientation preference migration, same settings control, scrollable narrow navigation dots.
+- 22 unit suites / 968 assertions.
+
+## [2.3.1] - 2026-12-05
+### Fixed
+- Release package checksum/version mismatch; unified verified release packaging and strict installer checks.
+- Power lease hold/expiry timing, cancellation and latest permission/config verification; explicit acknowledgement only, no replay.
+- Notification channel sound/vibration variants, system notification settings and honest Android 6–15 test status.
+- Solar timezone/DST and city-day rollover, minute-cached solar/moon calculations.
+- Dialog lifecycle cleanup, unavailable devices and stable monitor IDs; added read-only performance sampling.
+- 21 unit suites / 956 assertions, including fake power transport.
+
 ## [2.3.0] - 2026-12-05
 ### Added
 - **Android 5.0–15 cross-version compatibility (`CompatHelper`)**: Bumped `targetSdkVersion` to `26` (passes Android 14/15 installer checks with zero regression on Android 5.0/5.1), added zero-dependency reflection-based `NotificationChannel` registration on Android 8.0+ (`phonebox_ai`, `phonebox_timer`, `phonebox_hw`), `PendingIntent.FLAG_IMMUTABLE` on Android 6.0+, runtime `CAMERA` permission flow in `ScanActivity`, and `POST_NOTIFICATIONS` declaration/request on Android 13+.

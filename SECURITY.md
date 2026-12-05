@@ -12,7 +12,7 @@ PhoneBox Lite is designed for trusted LAN / Tailscale desk-panel usage with stri
    - `POST` actions are never automatically retried or replayed across hosts.
    - Destructive, hold, cycle, and custom shortcuts require explicit confirmation.
 5. **Privacy-by-Default External Feeds**:
-   - Open-Meteo weather and air-quality requests are sent **only** when an enabled dashboard page contains a widget that explicitly needs them (`weather`, `forecast`, `air`, or `clock` with `weather: true`).
+   - Open-Meteo weather and air-quality requests are sent **only** when an enabled dashboard page contains a widget that explicitly needs them (including `weather`, `forecast`, `sun`, `air`, or `clock` with `weather: true`).
    - External HTTPS endpoints are strictly allowlisted (`api.open-meteo.com/v1/forecast` and `air-quality-api.open-meteo.com/v1/air-quality`) with full TLS 1.2 certificate chain verification (system trust store + official ISRG Root X1/X2 for Android 5.0/5.1 compatibility) and default hostname verification.
 6. **Signing Hygiene**:
    - Release source archives and this repository never contain `signing/`, `.p12`/`.jks` keystores, or `password.txt`.

@@ -97,6 +97,23 @@ public final class SkyTest {
         PanelLayout moonLayout=PanelLayout.parse(cfgMoon);
         ok(!moonLayout.needsWeather(),"moon widget does not require network weather fetch");
 
+        java.util.TimeZone china=java.util.TimeZone.getTimeZone("Asia/Shanghai"),london=java.util.TimeZone.getTimeZone("Europe/London");
+        long localNoon=PanelSky.parseLocalIso("2026-07-05T12:00",london);
+        ok(PanelSky.parseLocalIso("2026-07-05T12:00",china)!=localNoon,"different city zones differ");
+        ok(PanelSky.parseLocalIso("2026-07-05T12:00",java.util.TimeZone.getTimeZone("UTC"))-localNoon==3600000L,"London daylight saving");
+        ok(PanelSky.parseLocalIso("2026-12-05T12:00",london)==PanelSky.parseLocalIso("2026-12-05T12:00",java.util.TimeZone.getTimeZone("UTC")),"London winter UTC");
+        ok(PanelSky.weatherZone("not-a-timezone",null)==null,"unknown zone never uses phone zone");
+        ok(PanelSky.weatherZone("not-a-timezone",28800).getRawOffset()==28800000,"server offset fallback");
+        ok(PanelSky.weatherZone("not-a-timezone",999999)==null,"bad offset rejected");
+        PanelSky.SunInfo cross=PanelSky.computeSun("2026-07-05T07:00","2026-07-05T17:00",4,localNoon,london);
+        ok(cross.valid&&cross.isDaylight&&Math.abs(cross.progress-.5)<.01,"cross-zone sunset progress");
+        raw.put("timezone","Europe/London");PanelWeather.Snapshot remote=PanelWeather.parseForecast(raw,"k",1000L);
+        long mid=PanelSky.parseLocalIso("2026-12-05T12:00",london);
+        ok(remote.solarAt(mid).valid&&remote.solarAt(mid).isDaylight,"snapshot uses weather timezone");
+        ok(remote.solarAt(mid)==remote.solarAt(mid+1000),"solar minute cache reuses result");
+        ok(!remote.solarAt(mid+86400000L).valid,"no previous-day data after rollover");
+        PanelSky.MoonCache mc=new PanelSky.MoonCache();ok(mc.at(mid)==mc.at(mid+1000),"moon minute cache");
+        ok(mc.at(mid)!=mc.at(mid+60000),"moon minute refresh");
         System.out.println("SkyTest: "+checks+" assertions passed");
     }
 }

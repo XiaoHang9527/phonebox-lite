@@ -11,9 +11,9 @@ import org.json.*;
 final class PanelDeckControls {
     static final class ChoiceItem {
         final String id, label, actionPath;
-        final boolean selected, confirm;
-        ChoiceItem(String id,String label,boolean selected,String actionPath,boolean confirm){
-            this.id=id;this.label=label;this.selected=selected;this.actionPath=actionPath;this.confirm=confirm;
+        final boolean selected, confirm, available;
+        ChoiceItem(String id,String label,boolean selected,String actionPath,boolean confirm,boolean available){
+            this.id=id;this.label=label;this.selected=selected;this.actionPath=actionPath;this.confirm=confirm;this.available=available;
         }
     }
 
@@ -98,7 +98,7 @@ final class PanelDeckControls {
 
     static List<ChoiceItem> audioDevices(JSONObject controlState,boolean input,JSONObject options){
         List<ChoiceItem> out=new ArrayList<ChoiceItem>();
-        if(controlState==null)return out;
+        if(controlState==null||!"windows".equalsIgnoreCase(controlState.optString("platform","")))return out;
         JSONObject audio=controlState.optJSONObject("audio");
         if(audio==null||!audio.optBoolean("available",false))return out;
         JSONArray devices=audio.optJSONArray("devices");
@@ -120,7 +120,7 @@ final class PanelDeckControls {
             if(id.isEmpty())continue;
             boolean sel=chosenId!=null?id.equals(chosenId):d.optBoolean("default",false);
             String label=labels.containsKey(name)?labels.get(name):name;
-            out.add(new ChoiceItem(id,label,sel,defaultDeviceCommandPath(id,role),false));
+            out.add(new ChoiceItem(id,label,sel,defaultDeviceCommandPath(id,role),false,d.optBoolean("canControl",false)));
         }
         return out;
     }
@@ -136,7 +136,7 @@ final class PanelDeckControls {
             String id=p.optString("id",""), name=ApiData.str(p,"name",id);
             if(id.isEmpty())continue;
             boolean sel=p.optBoolean("active",false)||p.optBoolean("default",false)||"Active".equalsIgnoreCase(p.optString("state",""));
-            out.add(new ChoiceItem(id,name,sel,powerPlanCommandPath(id),false));
+            out.add(new ChoiceItem(id,name,sel,powerPlanCommandPath(id),false,p.optBoolean("available",false)&&!controlState.optBoolean("hardwareLoading",false)));
         }
         return out;
     }
@@ -156,13 +156,15 @@ final class PanelDeckControls {
             int br=-1;boolean ok=false;
             if(!m.isNull("brightness")){
                 double v=ApiData.num(m,"brightness");
-                if(ApiData.finite(v)){br=Math.max(0,Math.min(100,(int)Math.round(v)));ok=true;}
+                if(ApiData.finite(v)&&v>=0&&v<=100&&!controlState.optBoolean("hardwareLoading",false)){br=(int)Math.round(v);ok=true;}
             }
             out.add(new MonitorItem(id,cleanMonitorName(name),br,ok));
         }
         return out;
     }
 
+    static ChoiceItem findChoice(List<ChoiceItem> items,String id){for(ChoiceItem item:items)if(item.id.equals(id))return item;return null;}
+    static MonitorItem findMonitor(List<MonitorItem> items,String id){for(MonitorItem item:items)if(item.id.equals(id))return item;return null;}
     static String cleanMonitorName(String raw){
         if(raw==null)return "显示器";
         String s=raw.trim();

@@ -83,17 +83,21 @@ final class PanelWeather {
         final List<HourPoint> hourly;
         final List<DayPoint> daily;
         final JSONObject raw;
+        private final PanelSky.SolarCache solar;
         Snapshot(String key,long fetchedAt,String currentTime,double tempC,double apparentC,double humidity,
                  int code,boolean isDay,List<HourPoint> hourly,List<DayPoint> daily,JSONObject raw){
             this.key=key;this.fetchedAt=fetchedAt;this.currentTime=currentTime;
             this.tempC=tempC;this.apparentC=apparentC;this.humidity=humidity;
             this.code=code;this.isDay=isDay;this.hourly=hourly;this.daily=daily;this.raw=raw;
+            Integer offset=raw!=null&&!raw.isNull("utc_offset_seconds")&&raw.has("utc_offset_seconds")?raw.optInt("utc_offset_seconds",Integer.MAX_VALUE):null;
+            solar=new PanelSky.SolarCache(daily,PanelSky.weatherZone(raw==null?null:raw.optString("timezone",""),offset));
         }
         boolean fresh(String expectedKey,long now){
             return expectedKey!=null&&!expectedKey.isEmpty()&&expectedKey.equals(key)&&now>=fetchedAt&&now-fetchedAt<FRESH_MS;
         }
         double todayHigh(){return daily.isEmpty()?Double.NaN:daily.get(0).maxC;}
         double todayLow(){return daily.isEmpty()?Double.NaN:daily.get(0).minC;}
+        PanelSky.SunInfo solarAt(long now){return solar.at(now);}
         String todaySunrise(){return daily.isEmpty()?"":daily.get(0).sunrise;}
         String todaySunset(){return daily.isEmpty()?"":daily.get(0).sunset;}
         double todayUvMax(){return daily.isEmpty()?Double.NaN:daily.get(0).uvMax;}

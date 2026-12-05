@@ -10,13 +10,14 @@ final class PanelSky {
     static final long REF_NEW_MOON_MS=947182440000L;
 
     static final class MoonInfo {
-        final String name, nextEvent;
+        final String name, nextEvent,summary,detail;
         final double ageDays, illumination;
         final boolean waxing, gibbous;
         final int phaseIndex;
         MoonInfo(int phaseIndex,String name,double ageDays,double illumination,boolean waxing,boolean gibbous,String nextEvent){
             this.phaseIndex=phaseIndex;this.name=name;this.ageDays=ageDays;
             this.illumination=illumination;this.waxing=waxing;this.gibbous=gibbous;this.nextEvent=nextEvent;
+            summary=name+" · 照度 "+litPercent()+"%";detail="照度 "+litPercent()+"%  ·  月龄 "+String.format(Locale.US,"%.1f天",ageDays);
         }
         int litPercent(){return (int)Math.round(Math.max(0.0,Math.min(1.0,illumination))*100.0);}
     }
@@ -57,9 +58,13 @@ final class PanelSky {
     }
 
     static SunInfo computeSun(String sunriseIso,String sunsetIso,double uvMax,long nowMillis){
-        long rise=parseLocalIso(sunriseIso), set=parseLocalIso(sunsetIso);
+        return computeSun(sunriseIso,sunsetIso,uvMax,nowMillis,TimeZone.getDefault());
+    }
+    static SunInfo computeSun(String sunriseIso,String sunsetIso,double uvMax,long nowMillis,TimeZone zone){
+        return computeSun(parseLocalIso(sunriseIso,zone),parseLocalIso(sunsetIso,zone),hhmm(sunriseIso),hhmm(sunsetIso),uvMax,nowMillis);
+    }
+    private static SunInfo computeSun(long rise,long set,String sr,String ss,double uvMax,long nowMillis){
         if(rise<=0||set<=rise)return new SunInfo(false,"--:--","--:--",0,false,"暂无日出日落数据","",uvMax);
-        String sr=hhmm(sunriseIso), ss=hhmm(sunsetIso);
         long totalMin=Math.max(1L,(set-rise)/60000L);
         String totalTxt="日照 "+formatMinutes(totalMin);
         if(nowMillis<rise){
@@ -89,13 +94,14 @@ final class PanelSky {
         return m+"分钟";
     }
 
-    static long parseLocalIso(String iso){
-        if(iso==null)return -1L;
+    static long parseLocalIso(String iso){return parseLocalIso(iso,TimeZone.getDefault());}
+    static long parseLocalIso(String iso,TimeZone zone){
+        if(iso==null||zone==null)return -1L;
         String s=iso.trim();
         if(!s.matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?"))return -1L;
         try{
             SimpleDateFormat fmt=new SimpleDateFormat(s.length()==19?"yyyy-MM-dd'T'HH:mm:ss":"yyyy-MM-dd'T'HH:mm",Locale.US);
-            fmt.setLenient(false);
+            fmt.setLenient(false);fmt.setTimeZone(zone);
             Date d=fmt.parse(s);
             return d==null?-1L:d.getTime();
         }catch(Exception e){
@@ -103,6 +109,40 @@ final class PanelSky {
         }
     }
 
+    private static final Set<String> ZONES=new HashSet<String>(Arrays.asList(TimeZone.getAvailableIDs()));
+    static TimeZone weatherZone(String id,Integer offsetSeconds){
+        if(id!=null&&ZONES.contains(id))return TimeZone.getTimeZone(id);
+        if(offsetSeconds!=null&&Math.abs((long)offsetSeconds)<=18*3600)return new SimpleTimeZone(offsetSeconds*1000,"Weather fixed offset");
+        return null; // never substitute the phone timezone for a remote city
+    }
+    static final class SolarCache {
+        private final List<PanelWeather.DayPoint> days;
+        private final TimeZone zone;
+        private final SimpleDateFormat dayFmt=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
+        private final Date scratch=new Date();
+        private long minute=Long.MIN_VALUE,rise=-1,set=-1;
+        private String day="",sr="--:--",ss="--:--";
+        private double uv=Double.NaN;
+        private SunInfo last;
+        SolarCache(List<PanelWeather.DayPoint> days,TimeZone zone){this.days=days;this.zone=zone;if(zone!=null)dayFmt.setTimeZone(zone);}
+        synchronized SunInfo at(long now){
+            long m=now/60000L;if(last!=null&&minute==m)return last;
+            minute=m;
+            if(zone==null)return last=computeSun(-1,-1,"--:--","--:--",Double.NaN,now);
+            scratch.setTime(now);String d=dayFmt.format(scratch);
+            if(!d.equals(day)){
+                day=d;rise=set=-1;sr=ss="--:--";uv=Double.NaN;
+                for(PanelWeather.DayPoint point:days)if(d.equals(point.date)){
+                    rise=parseLocalIso(point.sunrise,zone);set=parseLocalIso(point.sunset,zone);sr=hhmm(point.sunrise);ss=hhmm(point.sunset);uv=point.uvMax;break;
+                }
+            }
+            return last=computeSun(rise,set,sr,ss,uv,now);
+        }
+    }
+    static final class MoonCache {
+        private long minute=Long.MIN_VALUE;private MoonInfo last;
+        synchronized MoonInfo at(long now){long m=now/60000L;if(last==null||minute!=m){minute=m;last=moonPhase(now);}return last;}
+    }
     static String hhmm(String iso){
         if(iso==null)return "--:--";
         int t=iso.indexOf('T');

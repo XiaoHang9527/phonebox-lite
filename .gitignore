@@ -26,3 +26,7 @@ desktop.ini
 .idea/
 .vscode/
 *.iml
+
+# Local performance samples and release checksum copies
+performance-results/
+SHA256SUMS*.txt

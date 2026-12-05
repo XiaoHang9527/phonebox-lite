@@ -2,7 +2,6 @@ package cn.duhang.phoneboxlite;
 
 import android.app.AlertDialog;
 import android.content.*;
-import android.content.pm.ActivityInfo;
 import android.view.View;
 import android.widget.*;
 import java.text.SimpleDateFormat;
@@ -28,8 +27,8 @@ final class PanelSettingsBuilder {
         LinearLayout screen=act.panel(body,"桌面显示");
         Switch awake=new Switch(act);awake.setText("面板前台保持屏幕常亮");awake.setTextColor(MainActivity.FG);awake.setChecked(act.keepAwake);screen.addView(awake);
         awake.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){act.keepAwake=checked;act.prefs.edit().putBoolean("awake",checked).apply();act.applyDisplay();}});
-        Switch vertical=new Switch(act);vertical.setText("竖屏（默认横屏）");vertical.setTextColor(MainActivity.FG);vertical.setChecked(act.portrait);screen.addView(vertical);
-        vertical.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){act.portrait=checked;act.prefs.edit().putBoolean("portrait",checked).apply();act.setRequestedOrientation(checked?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);}});
+        act.addButton(screen,act.btn("屏幕方向："+act.orientationLabel(),MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){act.showOrientationPicker();}}));
+        screen.addView(act.text("自动模式跟随手机传感器，横屏和竖屏模式固定方向。也可在仪表盘导航直接切换。",11,MainActivity.MUTED,false));
         final TextView light=act.text("面板亮度 "+act.brightness+"%",13,MainActivity.MUTED,false);screen.addView(light);
         SeekBar bar=new SeekBar(act);bar.setMax(90);bar.setProgress(act.brightness-10);screen.addView(bar);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -52,6 +51,8 @@ final class PanelSettingsBuilder {
         Switch aiSwitch=new Switch(act);aiSwitch.setText("任务完成、等待输入及额度提醒");aiSwitch.setTextColor(MainActivity.FG);aiSwitch.setChecked(act.aiAlertsEnabled);aiPanel.addView(aiSwitch);
         aiSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){act.aiAlertsEnabled=checked;act.prefs.edit().putBoolean("aiAlertsEnabled",checked).apply();act.aiTracker.gap();if(checked)act.ensureNotificationPermission();}});
         aiPanel.addView(act.text("额度剩余 ≤20%、≤10%、0% 时按重置窗口提醒一次；只有应用前台并成功读取 Agent 数据时才检测。",11,MainActivity.MUTED,false));
+        aiPanel.addView(act.text("Android 8+ 声音和振动由系统通知类别控制；Android 13+ 的首次授权由系统决定。",11,MainActivity.MUTED,false));
+        act.addButton(aiPanel,act.btn("系统通知设置（"+(CompatHelper.notificationsEnabled(act)?"已启用":"未启用")+"）",MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){CompatHelper.openNotificationSettings(act);}}));
         act.addButton(aiPanel,act.btn("本次运行提醒记录",MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){act.showAiHistory();}}));
 
         LinearLayout monitor=act.panel(body,"硬件监控与历史");
@@ -74,7 +75,7 @@ final class PanelSettingsBuilder {
         act.addButton(maintenance2,act.btn("无线维护（更新 / 电源）",MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){act.openMaintenance();}}));
 
         LinearLayout about=act.panel(body,"PhoneBox Lite "+MainActivity.APP_VERSION);
-        about.addView(act.text("独立原生 Android 5.0–15 客户端 · 不使用 WebView · 不需要 Root。数据来自 PhoneBox Agent 0.10.10；本地 HTTPS + SHA-256 证书指纹验证。仅支持局域网/Tailscale IPv4。",12,MainActivity.MUTED,false));
+        about.addView(act.text("独立原生客户端 · Android 5.0+，5.1 真机验证，其他系统待实测 · 不使用 WebView · 不需要 Root。数据来自 PhoneBox Agent 0.10.10；本地 HTTPS + SHA-256 证书指纹验证。仅支持局域网/Tailscale IPv4。",12,MainActivity.MUTED,false));
         Switch confirm=new Switch(act);confirm.setText("所有快捷指令执行前确认");confirm.setTextColor(MainActivity.FG);confirm.setChecked(act.confirmAllShortcuts);about.addView(confirm);
         confirm.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){
             act.confirmAllShortcuts=checked;act.prefs.edit().putBoolean("confirmAllShortcuts",checked).apply();

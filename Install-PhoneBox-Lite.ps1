@@ -1,15 +1,19 @@
 # Install the independent Lite package on the user's own Android device.
 $ErrorActionPreference = 'Stop'
-$apk = Join-Path $PSScriptRoot 'PhoneBox-Lite-2.3.0.apk'
-if (!(Test-Path -LiteralPath $apk -PathType Leaf)) {
-    $apk = Join-Path $PSScriptRoot 'dist\PhoneBox-Lite-2.3.0.apk'
-}
-if (!(Test-Path -LiteralPath $apk -PathType Leaf)) { throw 'PhoneBox Lite APK not found. Extract the full package first.' }
-$hashfile = Join-Path (Split-Path $apk) 'SHA256SUMS.txt'
-if (Test-Path -LiteralPath $hashfile) {
-    $expected = ((Get-Content -LiteralPath $hashfile -TotalCount 1) -split '\s+')[0]
-    if ((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne $expected) { throw 'APK checksum mismatch.' }
-}
+$manifest=[xml](Get-Content -LiteralPath "$PSScriptRoot/AndroidManifest.xml" -Raw)
+$version=$manifest.DocumentElement.GetAttribute('versionName','http://schemas.android.com/apk/res/android')
+if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid manifest version'}
+$name="PhoneBox-Lite-$version.apk"
+$apk=Join-Path $PSScriptRoot $name
+if(!(Test-Path -LiteralPath $apk -PathType Leaf)){$apk=Join-Path $PSScriptRoot "dist/$name"}
+if(!(Test-Path -LiteralPath $apk -PathType Leaf)){throw 'PhoneBox Lite APK not found. Extract the full package first.'}
+$hashfile=Join-Path (Split-Path $apk) 'SHA256SUMS.txt'
+if(!(Test-Path -LiteralPath $hashfile)){throw 'SHA256SUMS.txt missing; use a complete verified release ZIP.'}
+$entry=@(Get-Content -LiteralPath $hashfile | Where-Object {$_ -match ('^[a-fA-F0-9]{64}\s+'+[regex]::Escape($name)+'$')})
+if($entry.Count -ne 1){throw 'APK checksum entry missing or ambiguous for requested version.'}
+$expected=($entry[0] -split '\s+')[0]
+if((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne $expected){throw 'APK checksum mismatch.'}
+Write-Host "APK checksum verified: $name"
 $cmd = Get-Command adb.exe -ErrorAction SilentlyContinue
 $adb = if ($cmd) { $cmd.Source } elseif (Test-Path 'C:\adb\adb.exe') { 'C:\adb\adb.exe' } else { throw 'ADB not found. Install Android Platform Tools or put adb.exe in C:\adb.' }
 function Read-Devices {
