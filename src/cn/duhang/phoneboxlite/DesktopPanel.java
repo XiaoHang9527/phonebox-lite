@@ -274,7 +274,8 @@ final class DesktopPanel extends ViewGroup {
                 }
             }
             void drawMediaIcon(Canvas c){
-                boolean playing=ApiData.obj(media!=null?media:state,"media").optBoolean("playing");
+                PanelMediaProgress mp=controller.mediaProgress();
+                boolean playing=mp.isPresent()?mp.isPlaying():ApiData.obj(media!=null?media:state,"media").optBoolean("playing");
                 boolean muted=ApiData.obj(state,"audio").optBoolean("muted");
                 WidgetCanvasDraw.drawMediaButtonIcon(c,iconPaint,scratchPath,scratchRect,key,playing,muted,getWidth()/2f,getHeight()/2f,Math.min(getWidth(),getHeight())*.38f,fg,bg);
             }

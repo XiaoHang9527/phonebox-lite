@@ -37,7 +37,7 @@
 ## 构建与测试
 
 ```powershell
-# 运行全部 22 组自动化单元测试（968 项断言）
+# 运行全部 22 组自动化单元测试（979 项断言）
 .\test-windows.ps1 -ToolchainRoot <工具链目录>
 
 # 构建并校验签名 APK（Windows）

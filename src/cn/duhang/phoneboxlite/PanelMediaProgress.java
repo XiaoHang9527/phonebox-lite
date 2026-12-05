@@ -10,16 +10,17 @@ import org.json.JSONObject;
 final class PanelMediaProgress {
     static final long MAX_AGE_MS=5000L;
     static final long SEEK_HOLD_MS=3500L;
+    static final long PLAY_HOLD_MS=2200L;
 
     private String trackKey="";
-    private boolean present, playing, canSeek, radio;
+    private boolean present, playing, canSeek, radio, playExpected;
     private double basePosMs, durMs, playbackRate=1.0;
-    private long sampleAtElapsed, seekHoldUntilElapsed;
+    private long sampleAtElapsed, seekHoldUntilElapsed, playHoldUntilElapsed;
     private long seekTargetMs=-1;
 
     void reset(){
-        trackKey="";present=false;playing=false;canSeek=false;radio=false;
-        basePosMs=0;durMs=0;playbackRate=1.0;sampleAtElapsed=0;seekHoldUntilElapsed=0;seekTargetMs=-1;
+        trackKey="";present=false;playing=false;canSeek=false;radio=false;playExpected=false;
+        basePosMs=0;durMs=0;playbackRate=1.0;sampleAtElapsed=0;seekHoldUntilElapsed=0;playHoldUntilElapsed=0;seekTargetMs=-1;
     }
 
     void ingest(JSONObject m,long nowElapsed){
@@ -44,7 +45,14 @@ final class PanelMediaProgress {
 
         boolean sameTrack=present&&nextKey.equals(trackKey);
         if(!sameTrack){
-            seekHoldUntilElapsed=0;seekTargetMs=-1;
+            seekHoldUntilElapsed=0;seekTargetMs=-1;playHoldUntilElapsed=0;
+        }
+        if(sameTrack&&playHoldUntilElapsed>nowElapsed){
+            if(nextPlaying==playExpected){
+                playHoldUntilElapsed=0;
+            }else{
+                nextPlaying=playExpected;
+            }
         }
         if(sameTrack&&seekHoldUntilElapsed>nowElapsed&&seekTargetMs>=0){
             if(Math.abs(sampleNowPos-seekTargetMs)<=2500.0){
@@ -96,6 +104,12 @@ final class PanelMediaProgress {
         basePosMs=positionMs(nowElapsed);
         sampleAtElapsed=nowElapsed;
         playing=!playing;
+        playExpected=playing;
+        playHoldUntilElapsed=nowElapsed+PLAY_HOLD_MS;
+    }
+
+    void clearPlayHold(){
+        playHoldUntilElapsed=0;
     }
 
     long clampSeek(double targetMs){

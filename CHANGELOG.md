@@ -2,6 +2,14 @@
 
 All notable changes to PhoneBox Lite are documented in this file.
 
+## [2.3.3] - 2026-12-05
+### Fixed
+- **Instant play/pause icon response & faster media state sync**:
+  - Updated `DesktopPanel` media play/pause button icon to reflect `PanelMediaProgress.isPlaying()` so tapping Play/Pause flips the icon immediately instead of waiting for the next poll cycle.
+  - Added a 2.2s `PLAY_HOLD_MS` anti-flicker hold window in `PanelMediaProgress` (cleared early upon server confirmation or immediately via `clearPlayHold()` if the POST fails) so stale pre-toggle SMTC samples do not revert the icon.
+  - Added `bumpDesktop()` on optimistic play/pause and scheduled fast follow-up media polls (`+450 ms` and `+1200 ms`) after `/api/media/*` commands so Play/Pause, Previous, and Next converge with Windows SMTC in ~0.5s.
+- Expanded `MediaProgressTest` to 30 assertions (**22 unit suites / 979 assertions**).
+
 ## [2.3.2] - 2026-12-05
 ### Added
 - Dashboard orientation shortcut: sensor automatic rotation, locked landscape, locked portrait.

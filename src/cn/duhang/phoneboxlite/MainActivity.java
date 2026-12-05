@@ -40,7 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    static final String APP_VERSION="2.3.2";
+    static final String APP_VERSION="2.3.3";
     private static final int REQ_NOTIF=2102;
     static final int BG=0xff0d1925,CARD=0xff172b3b,BOX=0xff253f50,FG=0xffeff7fc,
         MUTED=0xffa9bfce,TEAL=0xff50e3c2,BLUE=0xff78b6ff,YELLOW=0xffffc278,RED=0xffff9d8d;
@@ -738,7 +738,7 @@ public final class MainActivity extends Activity {
     }
     void dashboardMedia(String op){
         String path=PanelActions.mediaPath(op);if(path==null)return;
-        if("playpause".equals(op)&&canDashboardAction()){mediaProgress.optimisticPlayPause(SystemClock.elapsedRealtime());updateDesktop();}
+        if("playpause".equals(op)&&canDashboardAction()){mediaProgress.optimisticPlayPause(SystemClock.elapsedRealtime());bumpDesktop();updateDesktop();}
         runCommand(PanelActions.mediaLabel(op),path,false);
     }
     void dashboardMediaSeek(long targetMs){
@@ -1157,8 +1157,17 @@ public final class MainActivity extends Activity {
                 if(path.startsWith("/api/controls/command/")&&!r.optBoolean("ok",false)||r.has("ok")&&!r.optBoolean("ok")){msg="电脑未接受指令";}else{msg=(path.startsWith("/api/controls/command/")?"已确认：":"已发送：")+name;ok=true;}
             }catch(Exception e){unknown=e instanceof AgentClient.UnknownAction;msg=error(e);}
             final String result=msg;final boolean success=ok,uncertain=unknown;
-            ui.post(new Runnable(){public void run(){if(destroyed||gen!=generation)return;actionBusy=false;controlError=result;recordCommand(name,success?(path.startsWith("/api/controls/command/")?"已确认":"已发送"):uncertain?"未确认":"失败");bumpDesktop();updateDesktop();toast(result);if(!success)alert("操作未确认",result);lastMedia=lastControl=0;poll(true);}});
+            ui.post(new Runnable(){public void run(){if(destroyed||gen!=generation)return;actionBusy=false;controlError=result;if(!success&&"/api/media/playpause".equals(path))mediaProgress.clearPlayHold();recordCommand(name,success?(path.startsWith("/api/controls/command/")?"已确认":"已发送"):uncertain?"未确认":"失败");bumpDesktop();updateDesktop();toast(result);if(!success)alert("操作未确认",result);lastMedia=lastControl=0;poll(true);if(success&&path.startsWith("/api/media/"))scheduleMediaFollowUp(gen);}});
         }});
+    }
+    private void scheduleMediaFollowUp(final int gen){
+        long[] delays={450L,1200L};
+        for(long d:delays){
+            ui.postDelayed(new Runnable(){public void run(){
+                if(destroyed||gen!=generation||!visible||!online||connectionPaused)return;
+                lastMedia=0;poll(true);
+            }},d);
+        }
     }
 
     private void settings(){PanelSettingsBuilder.build(this,body);}

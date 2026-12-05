@@ -51,11 +51,32 @@ public final class MediaProgressTest {
         mp.ingest(caughtUp,16000L);
         check(Math.abs(mp.positionMs(16000L)-62000.0)<300.0,"caught up after seek");
 
-        // Optimistic play/pause freezes position
+        // Optimistic play/pause freezes position & holds against stale pre-toggle polls
         mp.optimisticPlayPause(16500L);
         check(!mp.isPlaying(),"paused optimistically");
         double frozen=mp.positionMs(16500L);
         check(Math.abs(mp.positionMs(20000L)-frozen)<1.0,"frozen while paused");
+        // Stale server sample still reporting playing=true within PLAY_HOLD_MS must not flicker icon back
+        JSONObject stalePlay=new JSONObject(
+            "{\"app\":\"Edge\",\"title\":\"Video\",\"playing\":true,\"posMs\":62300,\"durMs\":120000,\"canSeek\":true,\"playbackRate\":1,\"ageMs\":0}");
+        mp.ingest(stalePlay,17200L);
+        check(!mp.isPlaying(),"stale playing=true suppressed during PLAY_HOLD_MS");
+        // Server confirms playing=false -> clears hold early
+        JSONObject confirmedPause=new JSONObject(
+            "{\"app\":\"Edge\",\"title\":\"Video\",\"playing\":false,\"posMs\":62300,\"durMs\":120000,\"canSeek\":true,\"playbackRate\":1,\"ageMs\":0}");
+        mp.ingest(confirmedPause,17600L);
+        check(!mp.isPlaying(),"confirmed pause stays paused");
+        // Subsequent play toggle + clearPlayHold (simulating failed POST) yields immediately to server
+        mp.optimisticPlayPause(18000L);
+        check(mp.isPlaying(),"optimistically resumed");
+        mp.clearPlayHold();
+        mp.ingest(confirmedPause,18200L);
+        check(!mp.isPlaying(),"clearPlayHold yields to server on failed command");
+        // Hold expiry honestly adopts server state if PC never changed
+        mp.optimisticPlayPause(18500L);
+        check(mp.isPlaying(),"optimistically resumed before expiry");
+        mp.ingest(confirmedPause,18500L+PanelMediaProgress.PLAY_HOLD_MS+100L);
+        check(!mp.isPlaying(),"expired play hold adopts real server state");
 
         // Clamp at duration end
         JSONObject nearEnd=new JSONObject(
