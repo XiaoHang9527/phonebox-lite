@@ -23,7 +23,7 @@ mapfile -t CLASS < <(find build/classes -name '*.class' -type f | sort)
 abs=$(realpath build/unsigned.apk)
 (cd build/dex; "$ANDROID_BUILD_TOOLS/aapt" add "$abs" classes.dex)
 "$ANDROID_BUILD_TOOLS/zipalign" -f 4 build/unsigned.apk build/aligned.apk
-"$JAVA_HOME/bin/java" -jar "$ANDROID_BUILD_TOOLS/lib/apksigner.jar" sign --ks signing/phonebox-lite.p12 --ks-key-alias phonebox-lite --ks-pass file:signing/password.txt --min-sdk-version 21 --v1-signing-enabled true --v2-signing-enabled true --v4-signing-enabled false --out dist/PhoneBox-Lite-2.2.0.apk build/aligned.apk
-"$JAVA_HOME/bin/java" -jar "$ANDROID_BUILD_TOOLS/lib/apksigner.jar" verify --verbose --min-sdk-version 21 dist/PhoneBox-Lite-2.2.0.apk
-"$ANDROID_BUILD_TOOLS/aapt" dump badging dist/PhoneBox-Lite-2.2.0.apk
-(cd dist; sha256sum PhoneBox-Lite-2.2.0.apk > SHA256SUMS.txt)
+"$JAVA_HOME/bin/java" -jar "$ANDROID_BUILD_TOOLS/lib/apksigner.jar" sign --ks signing/phonebox-lite.p12 --ks-key-alias phonebox-lite --ks-pass file:signing/password.txt --min-sdk-version 21 --v1-signing-enabled true --v2-signing-enabled true --v4-signing-enabled false --out dist/PhoneBox-Lite-2.2.2.apk build/aligned.apk
+"$JAVA_HOME/bin/java" -jar "$ANDROID_BUILD_TOOLS/lib/apksigner.jar" verify --verbose --min-sdk-version 21 dist/PhoneBox-Lite-2.2.2.apk
+"$ANDROID_BUILD_TOOLS/aapt" dump badging dist/PhoneBox-Lite-2.2.2.apk
+(cd dist; sha256sum PhoneBox-Lite-2.2.2.apk > SHA256SUMS.txt)

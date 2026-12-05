@@ -36,9 +36,9 @@ Run "$bt\aapt.exe" @('package','-f','-M',"$stage\AndroidManifest.xml",'-S',"$sta
 Push-Location $dex
 try { Run "$bt\aapt.exe" @('add',$unsigned,'classes.dex') } finally { Pop-Location }
 Run "$bt\zipalign.exe" @('-f','4',$unsigned,$aligned)
-$apk=Join-Path $dist 'PhoneBox-Lite-2.2.0.apk'
+$apk=Join-Path $dist 'PhoneBox-Lite-2.2.2.apk'
 Run "$jdk\java.exe" @('-jar',"$bt\lib\apksigner.jar",'sign','--ks',$key,'--ks-key-alias','phonebox-lite','--ks-pass',"file:$pass",'--min-sdk-version','21','--v1-signing-enabled','true','--v2-signing-enabled','true','--v4-signing-enabled','false','--out',$apk,$aligned)
 Run "$jdk\java.exe" @('-jar',"$bt\lib\apksigner.jar",'verify','--verbose','--min-sdk-version','21',$apk)
 $hash=(Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  PhoneBox-Lite-2.2.0.apk" | Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
+"$hash  PhoneBox-Lite-2.2.2.apk" | Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
 Write-Host "APK: $apk"

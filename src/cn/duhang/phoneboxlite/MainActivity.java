@@ -67,7 +67,15 @@ public final class MainActivity extends Activity {
     private long lastBatteries=0,lastAppsPoll=0,lastStocks=0,desktopDataRev=1;
     private boolean aodActive;
     private AodClockView aodView;
+    private AlertDialog activeDialog;
     private int pomodoroNotificationId=21001;
+    private final SimpleDateFormat fmtDay=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
+    private final SimpleDateFormat fmtHM=new SimpleDateFormat("HH:mm",Locale.US);
+    private final SimpleDateFormat fmtHMS=new SimpleDateFormat("HH:mm:ss",Locale.US);
+    private final SimpleDateFormat fmtStamp=new SimpleDateFormat("MM-dd HH:mm:ss",Locale.US);
+    private final Date scratchDate=new Date();
+    private long todayKeyMinute=-1;
+    private String cachedTodayKey="";
     private SharedPreferences prefs;
     private String deviceId,model;
     private AgentClient.Credentials creds;
@@ -189,8 +197,10 @@ public final class MainActivity extends Activity {
         toast(paused?"已暂停连接，保留本地布局":"正在重新连接");
         if(!paused){refreshNetwork(true);poll(true);}
     }
-    @Override protected void onDestroy(){destroyed=true;ui.removeCallbacksAndMessages(null);worker.shutdownNow();imageWorker.shutdownNow();weatherWorker.shutdownNow();super.onDestroy();}
-    @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);build();}
+    @Override protected void onDestroy(){destroyed=true;dismissActiveDialog();ui.removeCallbacksAndMessages(null);worker.shutdownNow();imageWorker.shutdownNow();weatherWorker.shutdownNow();super.onDestroy();}
+    @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);if(aodActive)enterAod();else build();}
+    void dismissActiveDialog(){if(activeDialog!=null){try{if(activeDialog.isShowing())activeDialog.dismiss();}catch(Exception ignored){}activeDialog=null;}}
+    void showTracked(AlertDialog d){if(isFinishing()||destroyed)return;dismissActiveDialog();activeDialog=d;d.show();}
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);focused=focus;if(focus)immersive();}
     private void immersive(){getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|
         View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
@@ -302,7 +312,7 @@ public final class MainActivity extends Activity {
     boolean aiWorkFresh(){return online&&!workFetchFailed&&PanelDiagnostics.recent(lastWorkAt,System.currentTimeMillis(),20000);}
     boolean quotaFresh(JSONObject provider){return provider!=null&&ApiData.str(provider,"error","").isEmpty()&&PanelDiagnostics.quotaFresh(provider.optLong("updatedAt",0),System.currentTimeMillis(),online,quotaFetchFailed,lastQuotaAt);}
     String quotaStatus(JSONObject provider){if(!online)return "离线缓存";if(quotaFetchFailed)return "读取失败 · 缓存";if(provider==null)return "等待数据";if(!ApiData.str(provider,"error","").isEmpty())return "数据源异常";if(quotaFresh(provider))return "源数据有效";return "源数据较旧 / 未知";}
-    private String stamp(long wall){return wall>0?new SimpleDateFormat("MM-dd HH:mm:ss",Locale.US).format(new Date(wall)):"未读取";}
+    private String stamp(long wall){if(wall<=0)return "未读取";scratchDate.setTime(wall);return fmtStamp.format(scratchDate);}
     private boolean lowPower(){return ecoMode&&dimmed;}
     int aiAlertCount(){return aiHistory.size();}
     private void selectAiPage(){
@@ -350,7 +360,8 @@ public final class MainActivity extends Activity {
         for(PanelAi.Alert a:alerts)publishAiAlert(a);
     }
     private void publishAiAlert(PanelAi.Alert a){
-        String stamp=new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date());aiHistory.add(0,stamp+"  "+a.title+"\n"+a.body);
+        scratchDate.setTime(System.currentTimeMillis());
+        String stamp=fmtHMS.format(scratchDate);aiHistory.add(0,stamp+"  "+a.title+"\n"+a.body);
         while(aiHistory.size()>20)aiHistory.remove(aiHistory.size()-1);
         boolean complete=a.kind==PanelAi.COMPLETE;
         if(!complete||desktopLayout==null||desktopLayout.finishToast)toast(a.title+" · "+a.body);
@@ -601,7 +612,13 @@ public final class MainActivity extends Activity {
         applyBrightness();
         renderPage(false);
     }
-    private String todayKey(){return new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(new Date());}
+    private String todayKey(){
+        long min=System.currentTimeMillis()/60000L;
+        if(min!=todayKeyMinute||cachedTodayKey.isEmpty()){
+            todayKeyMinute=min;scratchDate.setTime(System.currentTimeMillis());cachedTodayKey=fmtDay.format(scratchDate);
+        }
+        return cachedTodayKey;
+    }
     PanelPomodoro.TimerState pomodoroState(JSONObject options){
         String today=todayKey();
         PanelPomodoro.TimerState st=pomodoro.get(options,today);
@@ -684,7 +701,8 @@ public final class MainActivity extends Activity {
         String title=PanelMetrics.label(key)+" 持续高负载";
         if(key.endsWith("temp"))title=PanelMetrics.label(key)+" 持续高温";
         String msg=PanelMetrics.format(key,value)+" · 连续超阈值 "+hardwareAlarm.limits[i]+(i<3?"%":"°C")+" 约30秒";
-        hardwareHistory.add(0,new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())+"  "+title+"  "+msg);
+        scratchDate.setTime(System.currentTimeMillis());
+        hardwareHistory.add(0,fmtHMS.format(scratchDate)+"  "+title+"  "+msg);
         while(hardwareHistory.size()>20)hardwareHistory.remove(hardwareHistory.size()-1);toast(title+" · "+msg);
         try{NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             Intent intent=new Intent(this,MainActivity.class);intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -707,7 +725,8 @@ public final class MainActivity extends Activity {
     private void showMonitorHistory(){PanelDialogs.showMonitorHistory(this,telemetry,archive,hardwareAlertsEnabled,commandHistory);}
     private void recordCommand(String name,String outcome){
         commandFeedback=outcome;commandFeedbackAt=SystemClock.elapsedRealtime();
-        commandHistory.add(0,new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())+"  "+outcome+" · "+name);
+        scratchDate.setTime(System.currentTimeMillis());
+        commandHistory.add(0,fmtHMS.format(scratchDate)+"  "+outcome+" · "+name);
         while(commandHistory.size()>20)commandHistory.remove(commandHistory.size()-1);header();
     }
     private String timing(long n){return n<0?"—":n+" ms";}
@@ -929,9 +948,10 @@ public final class MainActivity extends Activity {
         if(pairBusy){s="● 配对中";color=YELLOW;}
         else if(client==null){s="○ 未连接";color=MUTED;}
         else if(online){s="● 已连接";color=TEAL;}
-        else {s=lastContent==0?"○ 连接中 / 离线":"○ 离线 · "+new SimpleDateFormat("HH:mm",Locale.US).format(new Date(lastContent));color=YELLOW;}
+        else {if(lastContent==0)s="○ 连接中 / 离线";else{scratchDate.setTime(lastContent);s="○ 离线 · "+fmtHM.format(scratchDate);}color=YELLOW;}
         headerStatus.setText(s);headerStatus.setTextColor(color);
-        headerClock.setText(new SimpleDateFormat("HH:mm",Locale.US).format(new Date()));
+        scratchDate.setTime(System.currentTimeMillis());
+        headerClock.setText(fmtHM.format(scratchDate));
         if(page==3&&settingsConnection!=null){settingsConnection.setText(connectionPaused?"连接已暂停":!networkAvailable?"无可用网络，等待恢复":pairBusy?"正在安全配对…":client==null?"等待配对":online?"已连接 "+client.host()+":"+creds.port:error.isEmpty()?"正在检查电脑连接…":error);settingsConnection.setTextColor(online?TEAL:MUTED);}
     }
     private void renderPage(boolean keepScroll){
@@ -1084,7 +1104,7 @@ public final class MainActivity extends Activity {
         maintenance.addView(text("正常约2秒采样，自动调暗时约5秒；AI提醒仍持续检查。未显示的媒体组件不再额外轮询。",11,MUTED,false));
         addButton(maintenance,btn("连接与手机诊断",BOX,new View.OnClickListener(){public void onClick(View v){showDiagnostics();}}));
         LinearLayout maintenance2=panel(body,"本机维护");addButton(maintenance2,btn("无线维护（更新 / 电源）",BOX,new View.OnClickListener(){public void onClick(View v){openMaintenance();}}));
-        LinearLayout about=panel(body,"PhoneBox Lite 2.2.1");
+        LinearLayout about=panel(body,"PhoneBox Lite 2.2.2");
         about.addView(text("独立原生 Android 5.0+ 客户端 · 不使用 WebView · 不需要 Root。数据来自 PhoneBox Agent 0.10.10；本地 HTTPS + SHA-256 证书指纹验证。仅支持局域网/Tailscale IPv4。不是官方完整 Widget 编辑器。",12,MUTED,false));
         Switch confirm=new Switch(this);confirm.setText("所有快捷指令执行前确认");confirm.setTextColor(FG);confirm.setChecked(confirmAllShortcuts);about.addView(confirm);
         confirm.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){
@@ -1279,5 +1299,5 @@ public final class MainActivity extends Activity {
         return "连接或数据读取失败，请检查电脑地址和 PhoneBox 服务。";
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
-    private void alert(String title,String message){if(!isFinishing())new AlertDialog.Builder(this).setTitle(title).setMessage(message==null?"操作失败":message).setPositiveButton("确定",null).show();}
+    private void alert(String title,String message){if(!isFinishing()&&!destroyed)showTracked(new AlertDialog.Builder(this).setTitle(title).setMessage(message==null?"操作失败":message).setPositiveButton("确定",null).create());}
 }

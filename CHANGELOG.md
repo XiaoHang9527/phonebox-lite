@@ -2,6 +2,17 @@
 
 All notable changes to PhoneBox Lite are documented in this file.
 
+## [2.2.2] - 2026-12-05
+### Improved & Hardened
+- **Stocks widget layout polish**: Measured right-aligned columns with explicit spacing in list mode (plus automatic two-line stacked layout for ultra-narrow tiles `< 168 dp`), adaptive chart grid density (`PanelStocks.fitGrid`), and friendlier closed-market fallback text (`休市 / 暂无分时`).
+- **Zero-allocation hot paths**: Reused `SimpleDateFormat`, `Date`, `RectF`, and `Path` scratch objects across `DesktopPanel` and `MainActivity` (including minute-cached `todayKey()`) to eliminate 1 Hz GC churn during 24/7 display.
+- **Fault isolation & lifecycle safety**: Added per-tile `try/catch (RuntimeException)` rendering guard in `DesktopPanel.Tile.onDraw` so a single widget error degrades locally without crashing the dashboard; preserved active AOD mode across `onConfigurationChanged`; tracked and dismissed active `AlertDialog` instances in `MainActivity.onDestroy()`.
+- Expanded `StocksTest` to 33 assertions (17 suites, **799 assertions** total).
+
+## [2.2.1] - 2026-12-05
+### Fixed
+- Fixed an `IndexOutOfBoundsException` crash on launch when the `stocks` widget in list mode had only 1 configured quote (`PanelStocks.visibleRows` + loop bounds guard + 5 regression assertions).
+
 ## [2.2.0] - 2026-12-05
 ### Added
 - **Native Stocks widget (`stocks`)**: Supports both price list mode and intraday `rows × cols` chart grid, `red-up` / `green-up` palettes, A-share/HK full-day time axis, dashed previous-close baseline, and tap-to-refresh.

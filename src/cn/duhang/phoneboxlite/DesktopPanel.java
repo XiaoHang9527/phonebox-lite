@@ -40,7 +40,14 @@ final class DesktopPanel extends ViewGroup {
     private final SimpleDateFormat fmtDateCn=new SimpleDateFormat("MM月dd日  EEEE",Locale.SIMPLIFIED_CHINESE);
     private final SimpleDateFormat fmtMonthCn=new SimpleDateFormat("yyyy年 MM月",Locale.SIMPLIFIED_CHINESE);
     private final SimpleDateFormat fmtHM=new SimpleDateFormat("HH:mm",Locale.US);
+    private final SimpleDateFormat fmtHMS=new SimpleDateFormat("HH:mm:ss",Locale.US);
+    private final SimpleDateFormat fmtMonthDayHM=new SimpleDateFormat("MM-dd HH:mm",Locale.US);
+    private final SimpleDateFormat fmtWorld24=new SimpleDateFormat("HH:mm",Locale.US);
+    private final SimpleDateFormat fmtWorld12=new SimpleDateFormat("hh:mm",Locale.US);
     private final Date scratchDate=new Date();
+    private final RectF scratchRect=new RectF();
+    private final Path scratchPath=new Path();
+    private final Path scratchPath2=new Path();
     DesktopPanel(Context c,String pageId,PanelLayout.Grid grid,PanelLayout.Style style,PanelLayout layout) {
         super(c);this.pageId=pageId==null?"":pageId;this.grid=grid;this.style=style;this.layout=layout;
         bg=themeBackground(layout.theme);fg=themeText(layout.theme);accent=color(layout.accent,0xff2dd4bf);
@@ -617,7 +624,7 @@ final class DesktopPanel extends ViewGroup {
             }
         }
         void fill(int c){p.setStyle(Paint.Style.FILL);p.setColor(c);}
-        void rounded(float x,float y,float width,float h,float r,int c){if(width<=0||h<=0)return;fill(c);canvas.drawRoundRect(new RectF(x,y,x+width,y+h),r,r,p);}
+        void rounded(float x,float y,float width,float h,float r,int c){if(width<=0||h<=0)return;fill(c);scratchRect.set(x,y,x+width,y+h);canvas.drawRoundRect(scratchRect,r,r,p);}
         void stroke(float x1,float y1,float x2,float y2,float size,int c){p.setColor(c);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(size);p.setStrokeCap(Paint.Cap.ROUND);canvas.drawLine(x1,y1,x2,y2,p);p.setStyle(Paint.Style.FILL);}
         void txt(String text,float x,float y,float size,int c,boolean bold,float maxWidth,boolean center){
             if(maxWidth<=1||text==null)return;size=Math.max(4,size*fontScale);fill(c);
@@ -631,8 +638,8 @@ final class DesktopPanel extends ViewGroup {
         void bar(float x,float y,float width,float h,double percent,int c){rounded(x,y,width,h,h/2,line);if(ApiData.finite(percent))rounded(x,y,width*fraction(percent),h,h/2,c);}
         void ring(float cx,float cy,float radius,double percent,int c,float sw){
             if(radius<=0)return;p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(sw);p.setStrokeCap(Paint.Cap.ROUND);p.setColor(line);
-            RectF rect=new RectF(cx-radius,cy-radius,cx+radius,cy+radius);canvas.drawArc(rect,-90,360,false,p);p.setColor(c);
-            if(ApiData.finite(percent)&&percent>0)canvas.drawArc(rect,-90,360*fraction(percent),false,p);p.setStyle(Paint.Style.FILL);
+            scratchRect.set(cx-radius,cy-radius,cx+radius,cy+radius);canvas.drawArc(scratchRect,-90,360,false,p);p.setColor(c);
+            if(ApiData.finite(percent)&&percent>0)canvas.drawArc(scratchRect,-90,360*fraction(percent),false,p);p.setStyle(Paint.Style.FILL);
         }
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);if(getWidth()<2||getHeight()<2)return;canvas=c;
@@ -647,53 +654,58 @@ final class DesktopPanel extends ViewGroup {
                 if(mediaAmbient!=0){
                     int topCol=blend(base,mediaAmbient,.22f), midCol=blend(base,mediaAmbient,.08f);
                     p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,W,H,new int[]{topCol,midCol,base},null,Shader.TileMode.CLAMP));
-                    c.drawRoundRect(new RectF(0,0,W,H),w.style.radius,w.style.radius,p);p.setShader(null);
+                    scratchRect.set(0,0,W,H);c.drawRoundRect(scratchRect,w.style.radius,w.style.radius,p);p.setShader(null);
                 }else if(w.style.mode.equals("glass")&&!layout.eInk){
                     p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,W,H,new int[]{blend(base,fg,.14f),base,blend(base,accent,.08f)},null,Shader.TileMode.CLAMP));
-                    c.drawRoundRect(new RectF(0,0,W,H),w.style.radius,w.style.radius,p);p.setShader(null);
+                    scratchRect.set(0,0,W,H);c.drawRoundRect(scratchRect,w.style.radius,w.style.radius,p);p.setShader(null);
                 }else{
                     if(wall&&!w.style.mode.equals("flat")&&w.background.isEmpty())base=(base&0x00ffffff)|0xd9000000;
                     rounded(0,0,W,H,w.style.radius,base);
                 }
             }
-            if(w.style.border&&!clear){p.setColor(line);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.8f);c.drawRoundRect(new RectF(.5f,.5f,W-.5f,H-.5f),w.style.radius,w.style.radius,p);p.setStyle(Paint.Style.FILL);}
+            if(w.style.border&&!clear){p.setColor(line);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.8f);scratchRect.set(.5f,.5f,W-.5f,H-.5f);c.drawRoundRect(scratchRect,w.style.radius,w.style.radius,p);p.setStyle(Paint.Style.FILL);}
             c.translate(pad,pad);contentW=W-pad*2;contentH=H-pad*2;c.clipRect(0,0,contentW,contentH);
-            if(PanelControl.audioWidget(t)){}
-            else if(t.equals("clock"))clock();
-            else if(t.equals("media"))media();
-            else if(t.equals("media-seek"))mediaSeekTile();
-            else if(t.equals("media-modes"))mediaModesTile();
-            else if(t.equals("weather"))weatherTile();
-            else if(t.equals("forecast"))forecastTile();
-            else if(PanelDiagnostics.airWidget(t))airQualityTile();
-            else if(t.equals("pomodoro"))pomodoroTile();
-            else if(t.equals("focushistory"))focusHistoryTile();
-            else if(t.equals("countdown"))countdownTile();
-            else if(t.equals("timer"))timerTile();
-            else if(t.equals("stopwatch"))stopwatchTile();
-            else if(t.equals("counter"))counterTile();
-            else if(t.equals("checklist"))checklistTile();
-            else if(t.equals("batteries"))batteriesTile();
-            else if(t.equals("apps"))appsTile();
-            else if(t.equals("stocks"))stocksTile();
-            else if(t.equals("analog"))analog();
-            else if(t.equals("calendar"))calendar();
-            else if(t.equals("worldclock"))worldclock();
-            else if(t.equals("battery"))batteryTile();
-            else if(t.equals("gpu"))gpuTile();
-            else if(t.equals("progress"))timeProgress();
-            else if(t.equals("stat")||t.equals("chart")||t.equals("gauge"))metric();
-            else if(t.equals("quotas")||t.equals("codexbar")||t.equals("quotaring"))quotas();
-            else if(t.equals("meters"))meters();
-            else if(t.equals("sessions"))sessions();
-            else if(t.equals("github"))github();
-            else if(t.equals("processes")||t.equals("topprocs"))processes();
-            else if(t.equals("note")||((t.equals("label")||t.equals("text"))&&w.copy.indexOf('\n')>=0))noteTile();
-            else if(t.equals("label")||t.equals("text"))txt(w.copy,contentW/2,contentH/2,Math.min(23,contentH*.65f),color(w.color,fg),true,contentW,true);
-            else if(t.equals("volume")){heading("音量");double n=sliderDragging&&slider!=null?slider.getProgress():ApiData.num(ApiData.obj(state,"audio"),"volume");txt(ApiData.pct(n),contentW/2,contentH*.26f,Math.min(26,contentH*.24f),fg,true,contentW,true);}
-            else if(t.equals("shortcuts")||t.equals("button"))shortcutGrid();
-            else if(t.equals("pagebuttons")){heading(ApiData.str(w.options,"title","页面"));if(buttons.isEmpty())txt("暂无可用页面",contentW/2,contentH/2,15,muted,false,contentW,true);}
-            else {heading(t);txt("此组件暂未适配",contentW/2,contentH/2,15,muted,false,contentW,true);}
+            try{
+                if(PanelControl.audioWidget(t)){}
+                else if(t.equals("clock"))clock();
+                else if(t.equals("media"))media();
+                else if(t.equals("media-seek"))mediaSeekTile();
+                else if(t.equals("media-modes"))mediaModesTile();
+                else if(t.equals("weather"))weatherTile();
+                else if(t.equals("forecast"))forecastTile();
+                else if(PanelDiagnostics.airWidget(t))airQualityTile();
+                else if(t.equals("pomodoro"))pomodoroTile();
+                else if(t.equals("focushistory"))focusHistoryTile();
+                else if(t.equals("countdown"))countdownTile();
+                else if(t.equals("timer"))timerTile();
+                else if(t.equals("stopwatch"))stopwatchTile();
+                else if(t.equals("counter"))counterTile();
+                else if(t.equals("checklist"))checklistTile();
+                else if(t.equals("batteries"))batteriesTile();
+                else if(t.equals("apps"))appsTile();
+                else if(t.equals("stocks"))stocksTile();
+                else if(t.equals("analog"))analog();
+                else if(t.equals("calendar"))calendar();
+                else if(t.equals("worldclock"))worldclock();
+                else if(t.equals("battery"))batteryTile();
+                else if(t.equals("gpu"))gpuTile();
+                else if(t.equals("progress"))timeProgress();
+                else if(t.equals("stat")||t.equals("chart")||t.equals("gauge"))metric();
+                else if(t.equals("quotas")||t.equals("codexbar")||t.equals("quotaring"))quotas();
+                else if(t.equals("meters"))meters();
+                else if(t.equals("sessions"))sessions();
+                else if(t.equals("github"))github();
+                else if(t.equals("processes")||t.equals("topprocs"))processes();
+                else if(t.equals("note")||((t.equals("label")||t.equals("text"))&&w.copy.indexOf('\n')>=0))noteTile();
+                else if(t.equals("label")||t.equals("text"))txt(w.copy,contentW/2,contentH/2,Math.min(23,contentH*.65f),color(w.color,fg),true,contentW,true);
+                else if(t.equals("volume")){heading("音量");double n=sliderDragging&&slider!=null?slider.getProgress():ApiData.num(ApiData.obj(state,"audio"),"volume");txt(ApiData.pct(n),contentW/2,contentH*.26f,Math.min(26,contentH*.24f),fg,true,contentW,true);}
+                else if(t.equals("shortcuts")||t.equals("button"))shortcutGrid();
+                else if(t.equals("pagebuttons")){heading(ApiData.str(w.options,"title","页面"));if(buttons.isEmpty())txt("暂无可用页面",contentW/2,contentH/2,15,muted,false,contentW,true);}
+                else {heading(t);txt("此组件暂未适配",contentW/2,contentH/2,15,muted,false,contentW,true);}
+            }catch(RuntimeException ex){
+                android.util.Log.w("PhoneBoxLite","Widget render error ("+t+")",ex);
+                heading(t);txt("组件渲染异常",contentW/2,contentH*.56f,13,muted,false,contentW,true);
+            }
             c.restore();
         }
         void clock(){
@@ -1162,12 +1174,10 @@ final class DesktopPanel extends ViewGroup {
             }
             if(chartMode){
                 int[] rc=PanelStocks.parseGrid(w.options);
-                int maxCount=rc[0]*rc[1];
-                int n=Math.min(maxCount,snap.quotes.size());
-                int cols=Math.min(rc[1],Math.max(1,n));
-                int rows=Math.min(rc[0],Math.max(1,(n+cols-1)/cols));
-                float gap=n>1?Math.min(5f,Math.min(contentW,contentH)*.03f):0f;
                 float top=snap.error.isEmpty()?0f:14f;
+                int[] fit=PanelStocks.fitGrid(rc[0],rc[1],snap.quotes.size(),contentW,Math.max(12f,contentH-top));
+                int rows=fit[0], cols=fit[1], n=fit[2];
+                float gap=n>1?Math.min(5f,Math.min(contentW,contentH)*.03f):0f;
                 if(!snap.error.isEmpty())txt("部分行情可能非最新",0,6,10,0xfff59e0b,false,contentW,false);
                 float cellW=(contentW-gap*(cols-1))/cols;
                 float cellH=(contentH-top-gap*(rows-1))/rows;
@@ -1177,7 +1187,8 @@ final class DesktopPanel extends ViewGroup {
                     if(n>1){
                         rounded(x,y,cellW,cellH,6,blend(card,fg,.04f));
                         p.setColor(line);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.6f);
-                        canvas.drawRoundRect(new RectF(x+.3f,y+.3f,x+cellW-.3f,y+cellH-.3f),6,6,p);
+                        scratchRect.set(x+.3f,y+.3f,x+cellW-.3f,y+cellH-.3f);
+                        canvas.drawRoundRect(scratchRect,6,6,p);
                         p.setStyle(Paint.Style.FILL);
                     }
                     float padIn=Math.min(5f,cellW*.06f);
@@ -1187,15 +1198,15 @@ final class DesktopPanel extends ViewGroup {
                     float headFont=Math.max(8f,Math.min(12f,headH*.68f));
                     mediaFont(headFont,qCol,true);
                     float pw=Math.min(cellW*.48f,mediaPaint.measureText(pctStr));
-                    mediaLine(q.displayName(),x+padIn,y+headH*.55f,headFont,fg,true,Math.max(8f,cellW-padIn*2-pw-3));
+                    mediaLine(q.displayName(),x+padIn,y+headH*.55f,headFont,fg,true,Math.max(8f,cellW-padIn*2-pw-4));
                     mediaLine(pctStr,x+cellW-padIn-pw,y+headH*.55f,headFont,qCol,true,pw+2);
 
                     float gx=x+padIn, gy=y+headH+2, gw=Math.max(6f,cellW-padIn*2), gh=Math.max(6f,cellH-headH-padIn-2);
                     PanelStocks.MinuteSeries ms=controller.stockMinutes(q.code);
                     if(ms==null||ms.size()<2){
                         String priceStr=PanelStocks.formatPrice(q.price);
-                        txt(priceStr,gx+gw/2,gy+gh*.46f,Math.min(18,gh*.42f),qCol,true,gw,true);
-                        if(gh>=26)txt(ms!=null&&ms.error?"分时暂不可用":"分时加载中…",gx+gw/2,gy+gh*.82f,Math.min(10,gh*.22f),muted,false,gw,true);
+                        txt(priceStr,gx+gw/2,gy+gh*.45f,Math.min(20,gh*.44f),qCol,true,gw,true);
+                        if(gh>=26)txt(ms!=null&&ms.error?"休市 / 暂无分时":"分时加载中…",gx+gw/2,gy+gh*.82f,Math.min(10,gh*.22f),muted,false,gw,true);
                         continue;
                     }
                     double prev=ms.prevClose>0?ms.prevClose:ms.prices[0];
@@ -1206,24 +1217,21 @@ final class DesktopPanel extends ViewGroup {
                     float padY=gh*.10f, plotH=Math.max(2f,gh-padY*2);
                     int lineCol=PanelStocks.trendColor(last,prev,greenUp);
                     float baseY=gy+padY+plotH*(float)(1.0-(prev-lo)/span);
-                    // Dashed 0% baseline (prevClose)
                     for(float dx=0;dx<gw;dx+=6f)stroke(gx+dx,baseY,Math.min(gx+gw,gx+dx+3f),baseY,.7f,blend(bg,fg,.35f));
-                    // Area fill toward baseline + crisp intraday curve
-                    Path area=new Path(), curve=new Path();
+                    scratchPath.reset();scratchPath2.reset();
                     float firstX=gx+PanelStocks.xFraction(q.code,ms.times[0],0,ms.size())*gw;
                     float lastX=firstX;
                     for(int k=0;k<ms.size();k++){
                         float px=gx+PanelStocks.xFraction(q.code,ms.times[k],k,ms.size())*gw;
                         float py=gy+padY+plotH*(float)(1.0-(ms.prices[k]-lo)/span);
-                        if(k==0){curve.moveTo(px,py);area.moveTo(px,baseY);area.lineTo(px,py);}
-                        else{curve.lineTo(px,py);area.lineTo(px,py);}
+                        if(k==0){scratchPath.moveTo(px,py);scratchPath2.moveTo(px,baseY);scratchPath2.lineTo(px,py);}
+                        else{scratchPath.lineTo(px,py);scratchPath2.lineTo(px,py);}
                         lastX=px;
                     }
-                    area.lineTo(lastX,baseY);area.close();
-                    fill((lineCol&0x00ffffff)|0x2e000000);canvas.drawPath(area,p);
+                    scratchPath2.lineTo(lastX,baseY);scratchPath2.close();
+                    fill((lineCol&0x00ffffff)|0x2e000000);canvas.drawPath(scratchPath2,p);
                     p.setColor(lineCol);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,1.5f));p.setStrokeJoin(Paint.Join.ROUND);
-                    canvas.drawPath(curve,p);p.setStyle(Paint.Style.FILL);
-                    // Latest price badge at bottom-right of chart
+                    canvas.drawPath(scratchPath,p);p.setStyle(Paint.Style.FILL);
                     String lastStr=PanelStocks.formatPrice(last);
                     float pf=Math.max(8f,Math.min(11f,gh*.22f));
                     mediaFont(pf,lineCol,true);
@@ -1243,11 +1251,36 @@ final class DesktopPanel extends ViewGroup {
                 for(int i=0;i<maxRows&&i<snap.quotes.size();i++){
                     PanelStocks.Quote q=snap.quotes.get(i);
                     float cy=top+(i+.5f)*rowH;
-                    float f=Math.min(13.5f,rowH*.48f);
                     int qCol=PanelStocks.quoteColor(q.changePct,greenUp,muted);
-                    mediaLine(q.displayName(),0,cy,f,fg,true,contentW*.42f);
-                    txt(PanelStocks.formatPrice(q.price),contentW*.59f,cy,f,fg,false,contentW*.26f,true);
-                    txt(PanelStocks.formatPct(q.changePct),contentW*.87f,cy,f,qCol,true,contentW*.26f,true);
+                    String priceStr=PanelStocks.formatPrice(q.price);
+                    String pctStr=PanelStocks.formatPct(q.changePct);
+                    boolean stacked=contentW<168&&rowH>=34;
+                    if(stacked){
+                        float nameF=Math.min(14.5f,rowH*.34f), numF=Math.min(13f,rowH*.30f);
+                        mediaFont(numF,fg,true);
+                        float rw=Math.max(mediaPaint.measureText(priceStr),mediaPaint.measureText(pctStr));
+                        float rightCol=Math.min(contentW*.48f,rw+4);
+                        mediaLine(q.displayName(),0,cy,nameF,fg,true,Math.max(10f,contentW-rightCol-6));
+                        mediaFont(numF,fg,true);
+                        float pw=mediaPaint.measureText(priceStr);
+                        mediaLine(priceStr,Math.max(0,contentW-pw),cy-rowH*.20f,numF,fg,true,rightCol);
+                        mediaFont(numF*.92f,qCol,true);
+                        float cw=mediaPaint.measureText(pctStr);
+                        mediaLine(pctStr,Math.max(0,contentW-cw),cy+rowH*.21f,numF*.92f,qCol,true,rightCol);
+                    }else{
+                        float f=Math.min(13.5f,rowH*.46f);
+                        mediaFont(f,qCol,true);
+                        float pctW=Math.min(contentW*.30f,mediaPaint.measureText(pctStr)+2);
+                        mediaFont(f,fg,false);
+                        float priceW=Math.min(contentW*.32f,mediaPaint.measureText(priceStr)+2);
+                        float colGap=Math.max(8f,contentW*.045f);
+                        float pctX=contentW-pctW;
+                        float priceX=Math.max(contentW*.36f,pctX-colGap-priceW);
+                        float nameW=Math.max(12f,priceX-colGap);
+                        mediaLine(q.displayName(),0,cy,f,fg,true,nameW);
+                        mediaLine(priceStr,priceX,cy,f,fg,false,priceW);
+                        mediaLine(pctStr,pctX,cy,f,qCol,true,pctW);
+                    }
                     if(i<maxRows-1)stroke(0,top+(i+1)*rowH,contentW,top+(i+1)*rowH,.5f,line);
                 }
             }
@@ -1308,7 +1341,9 @@ final class DesktopPanel extends ViewGroup {
             }return out;
         }
         String reset(JSONObject limit){
-            long when=limit.optLong("resetsAt",0);return when>0?new SimpleDateFormat("MM-dd HH:mm",Locale.US).format(new Date(when)):ApiData.str(limit,"resetDescription","—");
+            long when=limit.optLong("resetsAt",0);
+            if(when<=0)return ApiData.str(limit,"resetDescription","—");
+            scratchDate.setTime(when);return fmtMonthDayHM.format(scratchDate);
         }
         String remainTime(JSONObject q){long when=q==null?0:q.optLong("resetsAt",0);return PanelFormat.countdown(when,System.currentTimeMillis());}
         int quotaColor(double used){return !ApiData.finite(used)?muted:used>=90?0xffef7770:used>=75?0xfff59e0b:accent;}
@@ -1349,7 +1384,7 @@ final class DesktopPanel extends ViewGroup {
                         txt(remainTime(q),ix,yy+ch*.82f,Math.min(11,ch*.26f),muted,false,max,false);
                     }
                 }
-                long ts=v.optLong("updatedAt",0);String dt=ts>0?new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(ts)):"—";
+                long ts=v.optLong("updatedAt",0);String dt="—";if(ts>0){scratchDate.setTime(ts);dt=fmtHMS.format(scratchDate);}
                  String prefix=controller.quotaStatus(v)+" · ";
                 txt(prefix+"更新 "+dt+(ApiData.str(v,"error","").isEmpty()?"":" · 数据源异常"),x,contentH*.93f,12,muted,false,ww*(count==1?.60f:1f),false);
             }
@@ -1382,7 +1417,7 @@ final class DesktopPanel extends ViewGroup {
             Calendar now=Calendar.getInstance(),first=(Calendar)now.clone();int today=now.get(Calendar.DAY_OF_MONTH);
             first.set(Calendar.DAY_OF_MONTH,1);int start=layout.weekStart.equals("sunday")?Calendar.SUNDAY:Calendar.MONDAY;
             int offset=(first.get(Calendar.DAY_OF_WEEK)-start+7)%7,days=first.getActualMaximum(Calendar.DAY_OF_MONTH);
-            heading(new SimpleDateFormat("yyyy年 MM月",Locale.SIMPLIFIED_CHINESE).format(now.getTime()));
+            heading(fmtMonthCn.format(now.getTime()));
             String[] weekdays=layout.weekStart.equals("sunday")?new String[]{"日","一","二","三","四","五","六"}:new String[]{"一","二","三","四","五","六","日"};
             float cell=contentW/7f,h=(contentH-18)/7f;
             for(int j=0;j<7;j++)txt(weekdays[j],(j+.5f)*cell,18+h*.5f,Math.min(11,h*.65f),muted,true,cell,true);
@@ -1395,12 +1430,14 @@ final class DesktopPanel extends ViewGroup {
             if(zones==null)zones=new JSONArray(Arrays.asList("London=Europe/London","New York=America/New_York","Tokyo=Asia/Tokyo","Beijing=Asia/Shanghai"));
             int n=Math.min(8,zones.length());if(n==0)return;int cols=contentW>240?Math.min(4,n):Math.min(2,n),rows=(n+cols-1)/cols;
             float cw=contentW/cols,ch=(contentH-20)/rows;
+            scratchDate.setTime(System.currentTimeMillis());
+            SimpleDateFormat wf=layout.hour12?fmtWorld12:fmtWorld24;
             for(int i=0;i<n;i++){String raw=zones.optString(i),name=raw,zone=raw;int at=raw.indexOf('=');if(at>=0){name=raw.substring(0,at);zone=raw.substring(at+1);}
                 TimeZone tz=TimeZone.getTimeZone(zone.trim());boolean valid=!tz.getID().equals("GMT")||zone.equals("GMT")||zone.startsWith("GMT")||zone.equals("UTC")||zone.equals("Etc/GMT");
-                SimpleDateFormat f=new SimpleDateFormat(layout.hour12?"hh:mm":"HH:mm",Locale.US);f.setTimeZone(tz);
+                wf.setTimeZone(tz);
                 float x=(i%cols+.5f)*cw,y=20+(i/cols)*ch;
                 txt(name,x,y+ch*.24f,Math.min(13,ch*.23f),muted,true,cw-4,true);
-                txt(valid?f.format(new Date()):"—",x,y+ch*.64f,Math.min(28,ch*.36f),fg,true,cw-4,true);
+                txt(valid?wf.format(scratchDate):"—",x,y+ch*.64f,Math.min(28,ch*.36f),fg,true,cw-4,true);
             }
         }
         void batteryTile(){

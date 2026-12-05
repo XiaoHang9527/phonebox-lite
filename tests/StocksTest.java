@@ -61,6 +61,16 @@ public final class StocksTest {
         check(PanelStocks.visibleRows(10,15f)==1,"many quotes on tiny card -> 1 row");
         check(PanelStocks.visibleRows(10,90f)==4,"10 quotes in 90px -> 4 rows");
 
+        // Adaptive chart grid clamping for small vs large tiles
+        int[] smallFit=PanelStocks.fitGrid(2,4,8,185f,95f);
+        check(smallFit[0]<=1&&smallFit[1]<=2&&smallFit[2]<=2,"small 3x2 tile caps dense 2x4 grid: "+smallFit[0]+"x"+smallFit[1]);
+        int[] largeFit=PanelStocks.fitGrid(2,4,8,500f,240f);
+        check(largeFit[0]==2&&largeFit[1]==4&&largeFit[2]==8,"large tile preserves full 2x4 grid");
+        int[] singleFit=PanelStocks.fitGrid(2,4,1,500f,240f);
+        check(singleFit[0]==1&&singleFit[1]==1&&singleFit[2]==1,"single quote fills 1x1 cell");
+        int[] emptyFit=PanelStocks.fitGrid(2,4,0,500f,240f);
+        check(emptyFit[2]==0,"empty quotes -> 0 count");
+
         System.out.println("StocksTest: "+passed+" assertions passed");
     }
 }

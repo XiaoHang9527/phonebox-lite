@@ -153,4 +153,15 @@ final class PanelStocks {
         int fit=Math.max(1,(int)(availHeight/22f));
         return Math.min(quoteCount,fit);
     }
+
+    /** Adapts configured rows x cols to actual tile size so small tiles stay readable. */
+    static int[] fitGrid(int cfgRows,int cfgCols,int quoteCount,float width,float height){
+        if(quoteCount<=0)return new int[]{1,1,0};
+        int maxCols=Math.max(1,(int)(width/82f));
+        int maxRows=Math.max(1,(int)(height/48f));
+        int cols=Math.min(Math.max(1,cfgCols),Math.min(maxCols,quoteCount));
+        int rows=Math.min(Math.max(1,cfgRows),Math.min(maxRows,(quoteCount+cols-1)/cols));
+        int count=Math.min(quoteCount,rows*cols);
+        return new int[]{rows,cols,count};
+    }
 }
