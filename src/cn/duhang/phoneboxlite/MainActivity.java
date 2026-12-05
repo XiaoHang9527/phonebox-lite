@@ -41,6 +41,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
+    static final String APP_VERSION="2.3.0";
+    private static final int REQ_NOTIF=2102;
     static final int BG=0xff0d1925,CARD=0xff172b3b,BOX=0xff253f50,FG=0xffeff7fc,
         MUTED=0xffa9bfce,TEAL=0xff50e3c2,BLUE=0xff78b6ff,YELLOW=0xffffc278,RED=0xffff9d8d;
     static final int SCAN=41;
@@ -76,9 +78,9 @@ public final class MainActivity extends Activity {
     private final Date scratchDate=new Date();
     private long todayKeyMinute=-1;
     private String cachedTodayKey="";
-    private SharedPreferences prefs;
+    SharedPreferences prefs;
     private String deviceId,model;
-    private AgentClient.Credentials creds;
+    AgentClient.Credentials creds;
     private AgentClient client;
     private JSONObject state,quota,work,config,apps,media,procs,controlState;
     private long lastControl=0,lastControlAt=0,commandFeedbackAt=0;
@@ -93,18 +95,18 @@ public final class MainActivity extends Activity {
     private final ArrayList<String> commandHistory=new ArrayList<String>();private String commandFeedback="";
     private AudioMixerView audioDialogView;
     private final PanelDiagnostics diagnostics=new PanelDiagnostics();
-    private boolean ecoMode,aiRefreshPending,quotaFetchFailed,workFetchFailed;
+    boolean ecoMode;private boolean aiRefreshPending,quotaFetchFailed,workFetchFailed;
     private long lastQuotaAt,lastStateAt,appStarted,phoneSampleAt=-30000;
     private String phoneSnapshot="";
     private long lastState=0,lastContent=0,lastAi=0,lastWork=0,lastWorkAt=0,lastMedia=0,lastConf=0,lastProcs=0;
     private String error="",aiError="",controlError="",statusText="";
-    private boolean online,inFlight,actionBusy,pairBusy,destroyed,visible;
+    private boolean online,inFlight,actionBusy,destroyed,visible;boolean pairBusy;
     private int page=0,generation=0,failures=0;
-    private boolean keepAwake=true,portrait=false;
-    private int brightness=60;
+    boolean keepAwake=true,portrait=false;
+    int brightness=60;
     private LinearLayout root,body;
     private ScrollView scroll;
-    private TextView headerStatus,headerPc,headerClock,settingsConnection;
+    private TextView headerStatus,headerPc,headerClock;TextView settingsConnection;
     private PanelLayout desktopLayout;
     private DesktopPanel desktopPanel;
     private String desktopPage="";
@@ -113,13 +115,13 @@ public final class MainActivity extends Activity {
     private boolean comboRunning;
     private final ArrayList<String> comboSteps=new ArrayList<String>();
     private String comboOwner="";
-    private boolean dashboardVisible,confirmAllShortcuts,volumeGesture;
-    private boolean startOnBoot,connectionPaused,followAutomation=true,networkAvailable=true,receiverReady,focused,layoutValidated;
+    private boolean dashboardVisible,volumeGesture;boolean confirmAllShortcuts;
+    boolean startOnBoot,connectionPaused,followAutomation=true;private boolean networkAvailable=true,receiverReady,focused,layoutValidated;
     private boolean touching,dimmed,wakingTouch;
-    private boolean aiAlertsEnabled=true;private int aiNotificationId=16001;
-    private final PanelAi.Tracker aiTracker=new PanelAi.Tracker();
+    boolean aiAlertsEnabled=true;private int aiNotificationId=16001;
+    final PanelAi.Tracker aiTracker=new PanelAi.Tracker();
     private final ArrayList<String> aiHistory=new ArrayList<String>();
-    private long cachedAt,lastTouchAt,lastPageAt;
+    long cachedAt;private long lastTouchAt,lastPageAt;
     private int networkEpoch;
     private String networkKind="",shownPage="";
     private float dimLevel=.08f;
@@ -138,7 +140,7 @@ public final class MainActivity extends Activity {
         ui.postDelayed(this,1000);
     }};
     @Override public void onCreate(Bundle saved){
-        super.onCreate(saved);prefs=getSharedPreferences("lite",MODE_PRIVATE);
+        super.onCreate(saved);CompatHelper.ensureNotificationChannels(this);prefs=getSharedPreferences("lite",MODE_PRIVATE);
         ecoMode=prefs.getBoolean("ecoMode",true);appStarted=SystemClock.elapsedRealtime();diagnostics.clear(appStarted);
         monitorPrefs=getSharedPreferences("monitor-history",MODE_PRIVATE);
         hardwareAlertsEnabled=prefs.getBoolean("hardwareAlerts",false);
@@ -190,7 +192,7 @@ public final class MainActivity extends Activity {
             if(available&&!connectionPaused)poll(true);
         }
     }
-    private void setConnectionPaused(boolean paused){
+    void setConnectionPaused(boolean paused){
         if(connectionPaused==paused)return;comboCancel=true;
         connectionPaused=paused;prefs.edit().putBoolean("connectionPaused",paused).apply();
         networkEpoch++;online=false;layoutValidated=false;lastState=0;lastConf=0;failures=0;lastWork=0;aiTracker.gap();telemetry.gap();hardwareAlarm.gap();lastControl=lastControlAt=0;bumpDesktop();header();updateDesktop();
@@ -204,7 +206,7 @@ public final class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);focused=focus;if(focus)immersive();}
     private void immersive(){getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|
         View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
-    private void applyDisplay(){
+    void applyDisplay(){
         if(keepAwake)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyBrightness();immersive();
@@ -214,7 +216,7 @@ public final class MainActivity extends Activity {
         p.screenBrightness=dimmed?Math.max(.02f,Math.min(1f,dimLevel)):Math.max(.10f,Math.min(1f,brightness/100f));
         getWindow().setAttributes(p);
     }
-    private void undim(){
+    void undim(){
         lastTouchAt=SystemClock.elapsedRealtime();
         if(dimmed){dimmed=false;applyBrightness();}
     }
@@ -239,14 +241,14 @@ public final class MainActivity extends Activity {
     }
     private int dp(float n){return UiKit.dp(this,n);}
     private GradientDrawable bg(int color,int radius){return UiKit.bg(this,color,radius);}
-    private TextView text(String s,int size,int color,boolean bold){return UiKit.text(this,s,size,color,bold);}
+    TextView text(String s,int size,int color,boolean bold){return UiKit.text(this,s,size,color,bold);}
     private LinearLayout column(){return UiKit.column(this);}
-    private LinearLayout row(){return UiKit.row(this);}
-    private void gap(LinearLayout l,int dpVal){UiKit.gap(this,l,dpVal);}
-    private Button btn(String label,int color,View.OnClickListener listener){return UiKit.btn(this,label,color,listener);}
-    private void addButton(LinearLayout parent,Button b){UiKit.addButton(this,parent,b);}
-    private void weighted(LinearLayout parent,View v,int h,int right){UiKit.weighted(this,parent,v,h,right);}
-    private LinearLayout panel(LinearLayout parent,String title){return UiKit.panel(this,parent,title);}
+    LinearLayout row(){return UiKit.row(this);}
+    void gap(LinearLayout l,int dpVal){UiKit.gap(this,l,dpVal);}
+    Button btn(String label,int color,View.OnClickListener listener){return UiKit.btn(this,label,color,listener);}
+    void addButton(LinearLayout parent,Button b){UiKit.addButton(this,parent,b);}
+    void weighted(LinearLayout parent,View v,int h,int right){UiKit.weighted(this,parent,v,h,right);}
+    LinearLayout panel(LinearLayout parent,String title){return UiKit.panel(this,parent,title);}
     private void build(){
         dashboardVisible=false;dashboardStatus=null;
         root=column();root.setBackgroundColor(BG);root.setPadding(dp(9),dp(7),dp(9),dp(6));setContentView(root);
@@ -368,11 +370,16 @@ public final class MainActivity extends Activity {
         try{
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             Intent intent=new Intent(this,MainActivity.class);intent.putExtra("openAi",true);intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            PendingIntent open=PendingIntent.getActivity(this,16000,intent,PendingIntent.FLAG_UPDATE_CURRENT);
-            Notification.Builder b=new Notification.Builder(this).setSmallIcon(getApplicationInfo().icon).setContentTitle(a.title).setContentText(a.body).setStyle(new Notification.BigTextStyle().bigText(a.body)).setContentIntent(open).setAutoCancel(true).setWhen(System.currentTimeMillis());
+            PendingIntent open=PendingIntent.getActivity(this,16000,intent,CompatHelper.pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT));
+            Notification.Builder b=CompatHelper.newNotificationBuilder(this,CompatHelper.CH_AI).setSmallIcon(getApplicationInfo().icon).setContentTitle(a.title).setContentText(a.body).setStyle(new Notification.BigTextStyle().bigText(a.body)).setContentIntent(open).setAutoCancel(true).setWhen(System.currentTimeMillis());
             int defaults=0;if(desktopLayout!=null&&desktopLayout.vibrate)defaults|=Notification.DEFAULT_VIBRATE;if(desktopLayout!=null&&desktopLayout.finishSound)defaults|=Notification.DEFAULT_SOUND;
             b.setDefaults(defaults);if(nm!=null)nm.notify(aiNotificationId++,b.build());if(aiNotificationId>16030)aiNotificationId=16001;
         }catch(Exception ignored){}
+    }
+    void ensureNotificationPermission(){
+        if(!CompatHelper.hasPermission(this,CompatHelper.PERM_POST_NOTIFICATIONS)){
+            CompatHelper.requestPermissions(this,new String[]{CompatHelper.PERM_POST_NOTIFICATIONS},REQ_NOTIF);
+        }
     }
     void dashboardShortcut(String id,boolean hold){
         if(!canDashboardAction()){toast("电脑未连接或正在处理操作");return;}
@@ -551,8 +558,8 @@ public final class MainActivity extends Activity {
         try{
             NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             Intent intent=new Intent(this,MainActivity.class);intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            PendingIntent open=PendingIntent.getActivity(this,21000,intent,PendingIntent.FLAG_UPDATE_CURRENT);
-            Notification.Builder b=new Notification.Builder(this).setSmallIcon(getApplicationInfo().icon)
+            PendingIntent open=PendingIntent.getActivity(this,21000,intent,CompatHelper.pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT));
+            Notification.Builder b=CompatHelper.newNotificationBuilder(this,CompatHelper.CH_TIMER).setSmallIcon(getApplicationInfo().icon)
                 .setContentTitle(title).setContentText(body).setContentIntent(open).setAutoCancel(true).setWhen(System.currentTimeMillis());
             int defaults=0;if(desktopLayout==null||desktopLayout.vibrate)defaults|=Notification.DEFAULT_VIBRATE;
             if(desktopLayout!=null&&desktopLayout.finishSound)defaults|=Notification.DEFAULT_SOUND;
@@ -594,6 +601,51 @@ public final class MainActivity extends Activity {
             String path=PanelControl.mediaModePath(id,op,val);
             if(path!=null)runCommand(label,path,false);
         }catch(Exception e){toast("无法构建播放模式指令");}
+    }
+    void dashboardDeckAction(String name,String path,boolean confirm){
+        if(path==null||path.isEmpty())return;
+        if(!canDashboardAction()){toast("电脑未连接或正在处理操作");return;}
+        runCommand(name,path,confirm);
+    }
+    void dashboardPowerControl(final String action){
+        if(!canDashboardAction()){toast("电脑未连接或正在处理操作");return;}
+        if(!PanelDeckControls.allowPower(controlState)){toast("需在电脑端开启电源控制权限");return;}
+        final String armPath=PanelDeckControls.powerArmPath(action);
+        if(armPath==null)return;
+        final String label=PanelDeckControls.powerActionLabel(action);
+        final String expectedVersion=ApiData.str(config,"version","");
+        showTracked(new AlertDialog.Builder(this).setTitle("确认执行电源操作？")
+            .setMessage("将在已配对电脑上执行「"+label+"」。\n操作不可撤销，请确认当前电脑无未保存工作。")
+            .setNegativeButton("取消",null)
+            .setPositiveButton("确认"+label,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){
+                if(!expectedVersion.equals(ApiData.str(config,"version",""))){toast("电脑配置已更新，请重试");return;}
+                if(!canDashboardAction()){toast("电脑未连接或正在处理操作");return;}
+                final AgentClient link=client;final int gen=generation;actionBusy=true;controlError="正在执行："+label;bumpDesktop();updateDesktop();
+                worker.execute(new Runnable(){public void run(){
+                    String msg;boolean ok=false,unknown=false;
+                    try{
+                        JSONObject armed=link.post(armPath);
+                        String lease=armed==null?"":armed.optString("lease","");
+                        String execPath=PanelDeckControls.powerExecPath(action,lease);
+                        if(!armed.optBoolean("ok",false)||execPath==null){
+                            msg=ApiData.str(armed,"error","电脑未授权电源操作");
+                        }else{
+                            JSONObject res=link.post(execPath);
+                            if(res.has("ok")&&!res.optBoolean("ok",false))msg=ApiData.str(res,"error","电脑拒绝执行"+label);
+                            else{msg="已确认："+label;ok=true;}
+                        }
+                    }catch(Exception e){unknown=e instanceof AgentClient.UnknownAction;msg=error(e);}
+                    final String result=msg;final boolean success=ok,uncertain=unknown;
+                    ui.post(new Runnable(){public void run(){
+                        if(destroyed||gen!=generation)return;
+                        actionBusy=false;controlError=result;
+                        recordCommand(label,success?"已确认":uncertain?"未确认":"失败");
+                        bumpDesktop();updateDesktop();toast(result);
+                        if(!success)alert("操作未确认",result);
+                        lastControl=0;poll(true);
+                    }});
+                }});
+            }}).create());
     }
     private void enterAod(){
         aodActive=true;dashboardVisible=false;
@@ -706,8 +758,8 @@ public final class MainActivity extends Activity {
         while(hardwareHistory.size()>20)hardwareHistory.remove(hardwareHistory.size()-1);toast(title+" · "+msg);
         try{NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
             Intent intent=new Intent(this,MainActivity.class);intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            PendingIntent open=PendingIntent.getActivity(this,18000,intent,PendingIntent.FLAG_UPDATE_CURRENT);
-            Notification.Builder b=new Notification.Builder(this).setSmallIcon(getApplicationInfo().icon).setContentTitle(title).setContentText(msg).setContentIntent(open).setAutoCancel(true).setWhen(System.currentTimeMillis());
+            PendingIntent open=PendingIntent.getActivity(this,18000,intent,CompatHelper.pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT));
+            Notification.Builder b=CompatHelper.newNotificationBuilder(this,CompatHelper.CH_HW).setSmallIcon(getApplicationInfo().icon).setContentTitle(title).setContentText(msg).setContentIntent(open).setAutoCancel(true).setWhen(System.currentTimeMillis());
             if(nm!=null)nm.notify(hardwareNotificationId++,b.build());if(hardwareNotificationId>18020)hardwareNotificationId=18001;
         }catch(Exception ignored){}
     }
@@ -718,7 +770,7 @@ public final class MainActivity extends Activity {
         }});
     }
     private void showHardwareAlerts(){showHardwareAlertsDialog();}
-    private void configureHardwareAlerts(){configureHardwareAlertsDialog();}
+    void configureHardwareAlerts(){configureHardwareAlertsDialog();}
     PanelTelemetry.Slice telemetrySlice(String key,int span,int count){return telemetry.series(key,span,count);}
     void showMetricHistory(final String key){showMetricHistoryMode(key,false);}
     void showMetricHistoryMode(final String key,final boolean durable){PanelDialogs.showMetricHistory(this,telemetry,archive,online,key,durable);}
@@ -778,28 +830,28 @@ public final class MainActivity extends Activity {
         b.append("\n\nAPI耗时包含 HTTPS 与服务处理，不是 ICMP Ping；成功率仅统计实际请求，不等同网络丢包。");
         return b.toString();
     }
-    private void showDiagnostics(){
+    void showDiagnostics(){
         final TextView data=text(diagnosticText(),14,FG,false);data.setPadding(dp(16),dp(8),dp(16),dp(8));
         ScrollView sc=new ScrollView(this);sc.addView(data);
         final AlertDialog d=new AlertDialog.Builder(this).setTitle("连接与手机诊断").setView(sc).setPositiveButton("关闭",null).setNeutralButton("立即刷新",null).create();
-        d.show();final Runnable refresh=new Runnable(){public void run(){if(!d.isShowing()||destroyed)return;data.setText(diagnosticText());ui.postDelayed(this,2000);}};
+        showTracked(d);final Runnable refresh=new Runnable(){public void run(){if(!d.isShowing()||destroyed)return;data.setText(diagnosticText());ui.postDelayed(this,2000);}};
         d.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener(){public void onClick(View v){phoneSampleAt=-30000;poll(true);data.setText(diagnosticText());}});
         d.setOnDismissListener(new DialogInterface.OnDismissListener(){public void onDismiss(DialogInterface dialog){ui.removeCallbacks(refresh);}});ui.postDelayed(refresh,2000);
     }
     private void dashboardMenu(){
         final String[] names={"场景切换","夜间极简时钟（AOD）","组合快捷指令","AI 工作台","电脑控制","监控与提醒","连接与维护","设置"};
-        new AlertDialog.Builder(this).setTitle("PhoneBox Lite 2.2").setItems(names,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int i){
+        showTracked(new AlertDialog.Builder(this).setTitle("PhoneBox Lite "+APP_VERSION).setItems(names,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int i){
             if(i==0)showScenes();else if(i==1)enterAod();else if(i==2)showCombo();else if(i==3)subMenu("AI 工作台",new String[]{"工作台详情","提醒记录","刷新 AI 数据"},new Runnable[]{new Runnable(){public void run(){showAiDetails();}},new Runnable(){public void run(){showAiHistory();}},new Runnable(){public void run(){dashboardRefreshAi();}}});
             else if(i==4)subMenu("电脑控制",new String[]{"启动电脑应用","电脑音频控制"},new Runnable[]{new Runnable(){public void run(){loadApps();}},new Runnable(){public void run(){showAudioMixer();}}});
             else if(i==5)subMenu("监控与提醒",new String[]{"监控与操作记录","硬件异常提醒"},new Runnable[]{new Runnable(){public void run(){showMonitorHistory();}},new Runnable(){public void run(){showHardwareAlerts();}}});
             else if(i==6)subMenu("连接与维护",new String[]{"连接与手机诊断","刷新布局和数据",connectionPaused?"恢复连接":"暂停连接","无线维护（更新 / 电源）"},new Runnable[]{new Runnable(){public void run(){showDiagnostics();}},new Runnable(){public void run(){if(connectionPaused){toast("请先恢复连接");return;}lastConf=lastMedia=lastBatteries=lastAppsPoll=0;aiRefreshPending=true;poll(true);pollWeather(true);pollAirQuality(true);toast("正在刷新布局和数据");}},new Runnable(){public void run(){setConnectionPaused(!connectionPaused);}},new Runnable(){public void run(){openMaintenance();}}});
             else select(3);
-        }}).setNegativeButton("返回仪表盘",null).show();
+        }}).setNegativeButton("返回仪表盘",null).create());
     }
     private void subMenu(String title,String[] labels,final Runnable[] actions){
-        new AlertDialog.Builder(this).setTitle(title).setItems(labels,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){actions[n].run();}}).setNegativeButton("返回",null).show();
+        showTracked(new AlertDialog.Builder(this).setTitle(title).setItems(labels,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int n){actions[n].run();}}).setNegativeButton("返回",null).create());
     }
-    private void openMaintenance(){
+    void openMaintenance(){
         try{Intent i=getPackageManager().getLaunchIntentForPackage("cn.duhang.wifiupdate");if(i==null){toast("请先安装无线维护工具");return;}startActivity(i);}catch(Exception e){toast("无线维护工具不可用");}
     }
     private PanelLayout.Page scenePage(String kind){
@@ -819,7 +871,7 @@ public final class MainActivity extends Activity {
         pin.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton v,boolean checked){scenePinned=checked;lastTouchAt=lastPageAt=SystemClock.elapsedRealtime();header();}});
         LinearLayout line=null;int k=0;for(String kind:PanelScenes.KINDS){if(k%2==0){line=row();content.addView(line);}final PanelLayout.Page p=scenePage(kind);Button b=btn(PanelScenes.title(kind)+(p==null?"\n未配置":"\n"+p.title),p!=null&&p.id.equals(desktopPage)?TEAL:BOX,new View.OnClickListener(){public void onClick(View v){if(p!=null){d.dismiss();openDashboardPage(p.id);}}});b.setEnabled(p!=null);b.setAlpha(p==null?.5f:1f);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(52),1);lp.setMargins(dp(2),dp(3),dp(2),dp(3));line.addView(b,lp);k++;}if(k%2==1)line.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         addButton(content,btn("浏览所有已启用页面",BOX,new View.OnClickListener(){public void onClick(View v){d.dismiss();showPagePicker();}}));
-        ScrollView sc=new ScrollView(this);sc.addView(content);d.setView(sc);d.show();
+        ScrollView sc=new ScrollView(this);sc.addView(content);d.setView(sc);showTracked(d);
     }
     private void showPagePicker(){
         if(desktopLayout==null)return;final List<PanelLayout.Page> pages=new ArrayList<PanelLayout.Page>(desktopLayout.pages);String[] names=new String[pages.size()];
@@ -840,7 +892,7 @@ public final class MainActivity extends Activity {
         if(comboSteps.isEmpty())content.addView(text("尚未添加指令",14,MUTED,false));
         for(int n=0;n<comboSteps.size();n++){final int index=n;String id=comboSteps.get(n);boolean available=comboEligible(PanelActions.find(shortcutList(config),id));addButton(content,btn((n+1)+". "+stepName(id)+(available?"":" · 不可用")+"   ×",BOX,new View.OnClickListener(){public void onClick(View v){comboSteps.remove(index);saveCombo();d.dismiss();showCombo();}}));}
         Button add=btn("添加下一步",BOX,new View.OnClickListener(){public void onClick(View v){d.dismiss();chooseComboStep();}});add.setEnabled(comboSteps.size()<PanelScenes.MAX_STEPS);add.setAlpha(add.isEnabled()?1f:.45f);addButton(content,add);
-        ScrollView sc=new ScrollView(this);sc.addView(content);d.setView(sc);d.show();Button run=d.getButton(DialogInterface.BUTTON_POSITIVE);run.setEnabled(PanelScenes.validPlan(comboSteps)&&canDashboardAction());run.setOnClickListener(new View.OnClickListener(){public void onClick(View v){d.dismiss();confirmCombo();}});
+        ScrollView sc=new ScrollView(this);sc.addView(content);d.setView(sc);showTracked(d);Button run=d.getButton(DialogInterface.BUTTON_POSITIVE);run.setEnabled(PanelScenes.validPlan(comboSteps)&&canDashboardAction());run.setOnClickListener(new View.OnClickListener(){public void onClick(View v){d.dismiss();confirmCombo();}});
     }
     private void chooseComboStep(){
         final ArrayList<String> ids=new ArrayList<String>();ArrayList<String> labels=new ArrayList<String>();JSONArray a=shortcutList(config);
@@ -935,7 +987,7 @@ public final class MainActivity extends Activity {
         TextView v=new TextView(this);v.setText(title);v.setTextSize(12);v.setTextColor(DesktopPanel.themeText(desktopLayout.theme));v.setGravity(Gravity.CENTER);
         v.setSingleLine(true);v.setEllipsize(TextUtils.TruncateAt.END);if(listener!=null){v.setOnClickListener(listener);v.setFocusable(true);}return v;
     }
-    private void header(){
+    void header(){
         if(dashboardStatus!=null){
             String status=connectionPaused?"已暂停":online?(layoutValidated?"在线":"待同步"):!networkAvailable?"无网络":"离线";
             if(online&&layoutValidated){if(actionBusy)status="执行中";else if(SystemClock.elapsedRealtime()-commandFeedbackAt<4500&&!commandFeedback.isEmpty())status=commandFeedback;}
@@ -1043,8 +1095,8 @@ public final class MainActivity extends Activity {
     }
     private void runCommand(final String name,final String path,boolean confirm){
         if(!canDashboardAction()){toast("电脑未连接或正在处理其他操作");return;}
-        if(confirm){final String expectedVersion=ApiData.str(config,"version","");new AlertDialog.Builder(this).setTitle("执行电脑操作？").setMessage(name+"\n将在已配对电脑上执行一次。")
-          .setNegativeButton("取消",null).setPositiveButton("执行",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){if(!expectedVersion.equals(ApiData.str(config,"version",""))){toast("电脑配置已更新，请重新点按指令");return;}runCommand(name,path,false);}}).show();return;}
+        if(confirm){final String expectedVersion=ApiData.str(config,"version","");showTracked(new AlertDialog.Builder(this).setTitle("执行电脑操作？").setMessage(name+"\n将在已配对电脑上执行一次。")
+          .setNegativeButton("取消",null).setPositiveButton("执行",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){if(!expectedVersion.equals(ApiData.str(config,"version",""))){toast("电脑配置已更新，请重新点按指令");return;}runCommand(name,path,false);}}).create());return;}
         final AgentClient link=client;final int gen=generation;actionBusy=true;controlError="正在执行："+name;bumpDesktop();updateDesktop();
         worker.execute(new Runnable(){public void run(){
             String msg;boolean ok=false,unknown=false;try{JSONObject r=link.post(path);
@@ -1055,77 +1107,22 @@ public final class MainActivity extends Activity {
         }});
     }
 
-    private void settings(){
-        LinearLayout pair=panel(body,"安全配对 · Wi-Fi");
-        pair.addView(text(creds==null?"未配对。电脑需启用 PhoneBox Wi-Fi 服务。":"已配对："+creds.pc+"  /  "+creds.hosts.get(0)+":"+creds.port,14,FG,true));
-        if(creds!=null)pair.addView(text("证书指纹："+creds.pin.substring(0,4).toUpperCase(Locale.US)+" "+creds.pin.substring(4,8).toUpperCase(Locale.US),12,MUTED,false));
-        settingsConnection=text("",12,MUTED,false);pair.addView(settingsConnection);header();gap(pair,5);
-        LinearLayout r=row();Button scan=btn("扫描配对二维码",TEAL,new View.OnClickListener(){public void onClick(View v){if(!pairBusy)startActivityForResult(new Intent(MainActivity.this,ScanActivity.class),SCAN);}});
-        Button paste=btn("手动粘贴配对链接",BOX,new View.OnClickListener(){public void onClick(View v){paste();}});
-        weighted(r,scan,45,6);weighted(r,paste,45,0);pair.addView(r);
-        if(creds!=null){
-            addButton(pair,btn("更新电脑 IP / 端口（保留证书）",BOX,new View.OnClickListener(){public void onClick(View v){address();}}));
-            addButton(pair,btn("断开并清除本机配对",BOX,new View.OnClickListener(){public void onClick(View v){forget();}}));
-        }
-        pair.addView(text("电脑：127.0.0.1:8765 → General → Wi-Fi & Tailscale → 启用、保存、重启 → Pair a phone over Wi-Fi。扫描配对码，核对显示的 8 位指纹。",11,MUTED,false));
-        LinearLayout screen=panel(body,"桌面显示");
-        Switch awake=new Switch(this);awake.setText("面板前台保持屏幕常亮");awake.setTextColor(FG);awake.setChecked(keepAwake);screen.addView(awake);
-        awake.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){keepAwake=checked;prefs.edit().putBoolean("awake",checked).apply();applyDisplay();}});
-        Switch vertical=new Switch(this);vertical.setText("竖屏（默认横屏）");vertical.setTextColor(FG);vertical.setChecked(portrait);screen.addView(vertical);
-        vertical.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){portrait=checked;prefs.edit().putBoolean("portrait",checked).apply();setRequestedOrientation(checked?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);}});
-        final TextView light=text("面板亮度 "+brightness+"%",13,MUTED,false);screen.addView(light);
-        SeekBar bar=new SeekBar(this);bar.setMax(90);bar.setProgress(brightness-10);screen.addView(bar);
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar b,int p,boolean user){brightness=p+10;light.setText("面板亮度 "+brightness+"%");applyDisplay();}
-            public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){prefs.edit().putInt("brightness",brightness).apply();}
-        });
-        LinearLayout runtime=panel(body,"常驻模式 · 自动化");
-        Switch start=new Switch(this);start.setText("开机后自动启动（需 ROM 允许）");start.setTextColor(FG);start.setChecked(startOnBoot);runtime.addView(start);
-        start.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){startOnBoot=checked;prefs.edit().putBoolean("startOnBoot",checked).apply();}});
-        Switch follow=new Switch(this);follow.setText("跟随电脑轮播、闲置返回和夜间亮度");follow.setTextColor(FG);follow.setChecked(followAutomation);runtime.addView(follow);
-        follow.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){followAutomation=checked;prefs.edit().putBoolean("followAutomation",checked).apply();undim();}});
-        Switch pause=new Switch(this);pause.setText("暂停联网（手动诊断）");pause.setTextColor(FG);pause.setChecked(connectionPaused);runtime.addView(pause);
-        pause.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){setConnectionPaused(checked);}});
-        String cacheText=cachedAt>0?"本地布局缓存："+new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date(cachedAt)):"尚未保存布局缓存";
-        runtime.addView(text(cacheText+" · 不保存遥测数据和认证密钥。",11,MUTED,false));
-        runtime.addView(text("自动恢复连接使用已配对地址；更换电脑 IP 时可在上面手动更新并验证证书。",11,MUTED,false));
-        LinearLayout aiPanel=panel(body,"AI 提醒");
-        Switch aiSwitch=new Switch(this);aiSwitch.setText("任务完成、等待输入及额度提醒");aiSwitch.setTextColor(FG);aiSwitch.setChecked(aiAlertsEnabled);aiPanel.addView(aiSwitch);
-        aiSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){aiAlertsEnabled=checked;prefs.edit().putBoolean("aiAlertsEnabled",checked).apply();aiTracker.gap();}});
-        aiPanel.addView(text("额度剩余 ≤20%、≤10%、0% 时按重置窗口提醒一次；只有应用前台并成功读取 Agent 数据时才检测。",11,MUTED,false));
-        addButton(aiPanel,btn("本次运行提醒记录",BOX,new View.OnClickListener(){public void onClick(View v){showAiHistory();}}));
-        LinearLayout monitor=panel(body,"硬件监控与历史");
-        monitor.addView(text("最近24小时分钟均值保存在手机内部。仅前台且成功读取时记录；缺测不补值。",11,MUTED,false));
-        addButton(monitor,btn("硬件异常提醒设置",BOX,new View.OnClickListener(){public void onClick(View v){configureHardwareAlerts();}}));
-        addButton(monitor,btn("清除本机监控历史",BOX,new View.OnClickListener(){public void onClick(View v){new AlertDialog.Builder(MainActivity.this).setTitle("清除监控历史？").setMessage("删除手机中保存的硬件监控历史，不影响电脑和布局。").setNegativeButton("取消",null).setPositiveButton("清除",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){archive.clear();telemetry.clear();archiveDirty=true;saveMonitorArchive(true);toast("监控历史已清除");}}).show();}}));
-        LinearLayout maintenance=panel(body,"连接与省电");
-        Switch eco=new Switch(this);eco.setText("夜间 / 自动调暗时低频采样");eco.setTextColor(FG);eco.setChecked(ecoMode);maintenance.addView(eco);
-        eco.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){ecoMode=checked;prefs.edit().putBoolean("ecoMode",checked).apply();}});
-        maintenance.addView(text("正常约2秒采样，自动调暗时约5秒；AI提醒仍持续检查。未显示的媒体组件不再额外轮询。",11,MUTED,false));
-        addButton(maintenance,btn("连接与手机诊断",BOX,new View.OnClickListener(){public void onClick(View v){showDiagnostics();}}));
-        LinearLayout maintenance2=panel(body,"本机维护");addButton(maintenance2,btn("无线维护（更新 / 电源）",BOX,new View.OnClickListener(){public void onClick(View v){openMaintenance();}}));
-        LinearLayout about=panel(body,"PhoneBox Lite 2.2.2");
-        about.addView(text("独立原生 Android 5.0+ 客户端 · 不使用 WebView · 不需要 Root。数据来自 PhoneBox Agent 0.10.10；本地 HTTPS + SHA-256 证书指纹验证。仅支持局域网/Tailscale IPv4。不是官方完整 Widget 编辑器。",12,MUTED,false));
-        Switch confirm=new Switch(this);confirm.setText("所有快捷指令执行前确认");confirm.setTextColor(FG);confirm.setChecked(confirmAllShortcuts);about.addView(confirm);
-        confirm.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){
-            confirmAllShortcuts=checked;prefs.edit().putBoolean("confirmAllShortcuts",checked).apply();
-        }});
-        about.addView(text("常用快捷键直接执行；锁屏、熄屏、长按及未知自定义指令始终确认。",11,MUTED,false));
-        addButton(about,btn("立即重新连接",BOX,new View.OnClickListener(){public void onClick(View v){failures=0;poll(true);}}));
-    }
-    private void paste(){
+    private void settings(){PanelSettingsBuilder.build(this,body);}
+    void clearMonitorHistory(){archive.clear();telemetry.clear();archiveDirty=true;saveMonitorArchive(true);toast("监控历史已清除");}
+    void reconnectNow(){failures=0;poll(true);}
+    void paste(){
         if(pairBusy)return;
         final EditText edit=new EditText(this);edit.setHint("https://ersinkoc.github.io/phonebox/pair/#…");
         edit.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);edit.setMinLines(2);
-        new AlertDialog.Builder(this).setTitle("粘贴电脑端配对链接").setMessage("在电脑的 Wi-Fi 配对弹窗点击“复制链接”，粘贴完整链接。配对码有效 5 分钟。")
-          .setView(edit).setNegativeButton("取消",null).setPositiveButton("检查",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){confirmPair(edit.getText().toString());}}).show();
+        showTracked(new AlertDialog.Builder(this).setTitle("粘贴电脑端配对链接").setMessage("在电脑的 Wi-Fi 配对弹窗点击“复制链接”，粘贴完整链接。配对码有效 5 分钟。")
+          .setView(edit).setNegativeButton("取消",null).setPositiveButton("检查",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){confirmPair(edit.getText().toString());}}).create());
     }
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==SCAN&&result==RESULT_OK&&data!=null)confirmPair(data.getStringExtra("link"));}
     private void confirmPair(String raw){
         final PairLink link;try{link=PairLink.parse(raw);}catch(Exception e){alert("配对链接无效","请扫描第二个二维码，或粘贴电脑端完整配对链接。");return;}
         String ips=TextUtils.join(", ",link.hosts);
-        new AlertDialog.Builder(this).setTitle("确认配对电脑").setMessage("电脑："+link.pc+"\n地址："+ips+":"+link.port+"\n核对指纹："+link.check()+"\n\n请确认与电脑配对窗口显示的指纹相同。")
-            .setNegativeButton("取消",null).setPositiveButton("一致，配对",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){pair(link);}}).show();
+        showTracked(new AlertDialog.Builder(this).setTitle("确认配对电脑").setMessage("电脑："+link.pc+"\n地址："+ips+":"+link.port+"\n核对指纹："+link.check()+"\n\n请确认与电脑配对窗口显示的指纹相同。")
+            .setNegativeButton("取消",null).setPositiveButton("一致，配对",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){pair(link);}}).create());
     }
     private void pair(final PairLink link){
         if(pairBusy)return;pairBusy=true;header();final int gen=generation;
@@ -1146,20 +1143,20 @@ public final class MainActivity extends Activity {
         inFlight=false;actionBusy=false;pairBusy=false;online=false;layoutValidated=false;cachedAt=0;shownPage="";networkEpoch++;panelAssets=new PanelAssets();imageBusy=false;failures=0;lastState=lastContent=lastAi=lastWork=lastWorkAt=lastMedia=lastConf=lastProcs=0;aiTracker.reset();aiHistory.clear();
         state=quota=work=config=apps=media=procs=controlState=batteriesData=null;stocksData=null;stockMinutesMap.clear();mediaProgress.reset();weatherData=null;weatherFailed=false;weatherFailAt=0;weatherForKey="";airData=null;airFailed=false;airFailAt=0;airForKey="";lastBatteries=lastAppsPoll=lastStocks=0;bumpDesktop();comboCancel=true;comboRunning=false;scenePinned=false;loadCombo();diagnostics.clear(SystemClock.elapsedRealtime());lastQuotaAt=lastStateAt=0;quotaFetchFailed=workFetchFailed=false;aiRefreshPending=false;telemetry.clear();hardwareAlarm.reset();monitorRun="";hardwareHistory.clear();loadMonitorArchive();lastControl=lastControlAt=0;commandHistory.clear();commandFeedback="";commandFeedbackAt=0;desktopLayout=null;desktopPage="";error=aiError=controlError="";
     }
-    private void forget(){
-        new AlertDialog.Builder(this).setTitle("清除本机配对？").setMessage("本机将删除保存的访问密钥。如果需要撤销所有旧设备，请在电脑端重新生成 Wi-Fi 密钥。")
+    void forget(){
+        showTracked(new AlertDialog.Builder(this).setTitle("清除本机配对？").setMessage("本机将删除保存的访问密钥。如果需要撤销所有旧设备，请在电脑端重新生成 Wi-Fi 密钥。")
           .setNegativeButton("取消",null).setPositiveButton("清除",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){
               generation++;prefs.edit().remove("pair").remove(PanelCache.KEY).remove("aiQuotaMarks").commit();creds=null;client=null;reset();page=3;renderPage(false);header();
-          }}).show();
+          }}).create());
     }
-    private void address(){
+    void address(){
         if(creds==null||pairBusy)return;LinearLayout v=column();v.setPadding(dp(14),0,dp(14),0);
         final EditText ip=new EditText(this),port=new EditText(this);ip.setSingleLine(true);ip.setText(creds.hosts.get(0));ip.setHint("192.168.x.x");port.setInputType(InputType.TYPE_CLASS_NUMBER);port.setText(String.valueOf(creds.port));v.addView(ip);v.addView(port);
-        new AlertDialog.Builder(this).setTitle("电脑新地址").setMessage("必须是同一台电脑；仍验证原来的 SHA-256 证书指纹。")
+        showTracked(new AlertDialog.Builder(this).setTitle("电脑新地址").setMessage("必须是同一台电脑；仍验证原来的 SHA-256 证书指纹。")
           .setView(v).setNegativeButton("取消",null).setPositiveButton("验证并更新",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){
             String host=ip.getText().toString().trim();int p;try{p=Integer.parseInt(port.getText().toString());}catch(Exception e){p=0;}
             if(!PairLink.local(host)||p<1||p>65535){alert("无效地址","请输入局域网 IPv4 地址及有效端口。");return;}testAddress(creds.address(host,p));
-          }}).show();
+          }}).create());
     }
     private void testAddress(final AgentClient.Credentials c){
         if(pairBusy)return;pairBusy=true;header();final int gen=generation;

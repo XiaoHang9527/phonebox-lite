@@ -85,7 +85,7 @@ final class PanelLayout {
     }
     static boolean widgetNeedsWeather(Widget w){
         if(w==null)return false;
-        if("weather".equals(w.type)||"forecast".equals(w.type))return true;
+        if("weather".equals(w.type)||"forecast".equals(w.type)||"sun".equals(w.type))return true;
         return "clock".equals(w.type)&&w.options.optBoolean("weather",true);
     }
     boolean needsWeather(){

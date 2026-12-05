@@ -1,8 +1,8 @@
 # Install the independent Lite package on the user's own Android device.
 $ErrorActionPreference = 'Stop'
-$apk = Join-Path $PSScriptRoot 'PhoneBox-Lite-2.2.2.apk'
+$apk = Join-Path $PSScriptRoot 'PhoneBox-Lite-2.3.0.apk'
 if (!(Test-Path -LiteralPath $apk -PathType Leaf)) {
-    $apk = Join-Path $PSScriptRoot 'dist\PhoneBox-Lite-2.2.2.apk'
+    $apk = Join-Path $PSScriptRoot 'dist\PhoneBox-Lite-2.3.0.apk'
 }
 if (!(Test-Path -LiteralPath $apk -PathType Leaf)) { throw 'PhoneBox Lite APK not found. Extract the full package first.' }
 $hashfile = Join-Path (Split-Path $apk) 'SHA256SUMS.txt'

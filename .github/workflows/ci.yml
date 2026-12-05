@@ -34,7 +34,7 @@ jobs:
           curl -fsSL https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar -o .ci-tools/json-test.jar
           echo "0ebb88e8fb5122b7506d5cf1d69f1ccdb790d22a  .ci-tools/json-test.jar" | sha1sum -c -
 
-      - name: Run all 17 unit test suites
+      - name: Run all 20 unit test suites
         run: |
           mkdir -p build/test-classes
           ANDROID_JAR="${{ steps.sdk.outputs.plat }}/android.jar"
@@ -42,7 +42,7 @@ jobs:
             -d build/test-classes \
             src/cn/duhang/phoneboxlite/*.java \
             tests/*.java
-          for T in GeometryTest ControlTest FormatTest RuntimeTest AiTest AdvancedTest MonitorTest DiagnosticsTest ScenesTest LayoutTest WeatherTest MediaProgressTest PomodoroTest DisplayGuardTest AirQualityTest DeskToolsTest StocksTest; do
+          for T in GeometryTest ControlTest FormatTest RuntimeTest AiTest AdvancedTest MonitorTest DiagnosticsTest ScenesTest CompatTest LayoutTest WeatherTest MediaProgressTest PomodoroTest DisplayGuardTest AirQualityTest DeskToolsTest StocksTest SkyTest DeckControlsTest; do
             java -cp "build/test-classes:.ci-tools/json-test.jar:$ANDROID_JAR" "cn.duhang.phoneboxlite.$T"
           done
 
@@ -62,7 +62,8 @@ jobs:
           BT="${{ steps.sdk.outputs.bt }}"
           mkdir -p build/apk-classes build/dex dist
           javac -encoding UTF-8 -source 7 -target 7 -bootclasspath "$ANDROID_JAR" -cp lib/zxing-core-3.5.3.jar -d build/apk-classes src/cn/duhang/phoneboxlite/*.java
-          java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 21 --lib "$ANDROID_JAR" --output build/dex $(find build/apk-classes -name '*.class') lib/zxing-core-3.5.3.jar
+          jar cf build/apk-classes.jar -C build/apk-classes .
+          java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --release --min-api 21 --lib "$ANDROID_JAR" --output build/dex build/apk-classes.jar lib/zxing-core-3.5.3.jar
           "$BT/aapt" package -f -M AndroidManifest.xml -S res -I "$ANDROID_JAR" -F build/unsigned.apk
           (cd build/dex && "$BT/aapt" add ../unsigned.apk classes.dex)
           "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk

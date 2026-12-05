@@ -35,7 +35,7 @@ final class PanelDiagnostics {
     static boolean batteriesWidget(String type){return "batteries".equals(type);}
     static boolean appsWidget(String type){return "apps".equals(type);}
     static boolean stocksWidget(String type){return "stocks".equals(type);}
-    static boolean controlWidget(String type){return PanelControl.audioWidget(type)||"media-modes".equals(type);}
+    static boolean controlWidget(String type){return PanelControl.audioWidget(type)||"media-modes".equals(type)||PanelDeckControls.isDeckWidget(type);}
     static boolean recent(long wall,long now,long maxAge){return wall>0&&now>=wall&&now-wall<=maxAge;}
     static boolean quotaFresh(long upstream,long now,boolean online,boolean failed,long received){
         return online&&!failed&&recent(received,now,90000)&&PanelAi.freshQuota(upstream,now);

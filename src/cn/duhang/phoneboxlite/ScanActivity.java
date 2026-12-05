@@ -26,9 +26,10 @@ import java.util.concurrent.Executors;
 
 @SuppressWarnings("deprecation")
 public final class ScanActivity extends Activity implements SurfaceHolder.Callback {
+    private static final int REQ_CAMERA=2101;
     private Camera camera;
     private int width,height;
-    private boolean surfaceReady,active,finishing=false;
+    private boolean surfaceReady,active,finishing=false,cameraAsked=false;
     private SurfaceHolder holder;
     private TextView tip;
     private final Handler ui=new Handler();
@@ -60,6 +61,14 @@ public final class ScanActivity extends Activity implements SurfaceHolder.Callba
     public void surfaceDestroyed(SurfaceHolder h){surfaceReady=false;stopCamera();}
     private void startCamera(){
         if(camera!=null||!surfaceReady||!active||finishing)return;
+        if(!CompatHelper.hasPermission(this,CompatHelper.PERM_CAMERA)){
+            tip.setText("需要相机权限以扫描配对二维码，或点击下方手动输入配对链接。");
+            if(!cameraAsked){
+                cameraAsked=true;
+                CompatHelper.requestPermissions(this,new String[]{CompatHelper.PERM_CAMERA},REQ_CAMERA);
+            }
+            return;
+        }
         try{
             int index=0;
             Camera.CameraInfo info=new Camera.CameraInfo();
@@ -79,6 +88,16 @@ public final class ScanActivity extends Activity implements SurfaceHolder.Callba
             try{camera.autoFocus(null);}catch(Exception ignored){}
             nextFrame();
         }catch(Exception e){stopCamera();tip.setText("摄像头不可用。请返回并使用手动粘贴配对链接。");}
+    }
+    public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
+        if(requestCode==REQ_CAMERA){
+            if(CompatHelper.allGranted(grantResults)){
+                tip.setText("在电脑 PhoneBox 设置中打开 Wi-Fi 配对，扫描第二个二维码（不是下载码）。");
+                startCamera();
+            }else{
+                tip.setText("未授予相机权限。请在系统设置允许相机，或点击下方手动粘贴配对链接。");
+            }
+        }
     }
     private void stopCamera(){
         Camera c=camera;camera=null;

@@ -2,6 +2,18 @@
 
 All notable changes to PhoneBox Lite are documented in this file.
 
+## [2.3.0] - 2026-12-05
+### Added
+- **Android 5.0–15 cross-version compatibility (`CompatHelper`)**: Bumped `targetSdkVersion` to `26` (passes Android 14/15 installer checks with zero regression on Android 5.0/5.1), added zero-dependency reflection-based `NotificationChannel` registration on Android 8.0+ (`phonebox_ai`, `phonebox_timer`, `phonebox_hw`), `PendingIntent.FLAG_IMMUTABLE` on Android 6.0+, runtime `CAMERA` permission flow in `ScanActivity`, and `POST_NOTIFICATIONS` declaration/request on Android 13+.
+- **9 new native widgets (zero WebView)**:
+  - **Sky & Astronomy (`PanelSky`)**: `sun` (solar daylight arc, sunrise/sunset, daylight left, UV index, moon summary — reuses weather snapshot with zero extra network calls) and `moon` (accurate synodic lunar phase Canvas disc, illumination %, age, and next full/new moon — pure local computation).
+  - **Control Deck (`PanelDeckControls`)**: `audio-outputs`, `audio-inputs`, `power-plans`, `brightness` (DDC/CI monitor ±10% step controls), `desktops` (virtual desktop switch), `system-keys` (lock / display off with explicit confirmation), and `power-controls` (sleep / restart / shutdown honoring `allowPower` with confirmation + two-step `power-arm` lease execution).
+- Added 3 new unit test suites (`CompatTest`, `SkyTest`, `DeckControlsTest`), expanding automated coverage to **20 suites / 906 assertions**.
+
+### Changed & Refactored
+- **Zero-allocation draw hot path**: Cached `LinearGradient` shaders for `artTint` and `glass` tiles in `DesktopPanel`, eliminated remaining per-frame `RectF`/`Path` allocations via `WidgetCanvasDraw`, and routed all remaining dialogs (including the dashboard menu with unified `2.3.0` title) through `showTracked()`.
+- **Modularization & build hardening**: Extracted `WidgetCanvasDraw.java`, `PanelSettingsBuilder.java`, `PanelSky.java`, `PanelDeckControls.java`, and `CompatHelper.java`; updated Windows/Linux/CI builds to package compiled classes into `classes.jar` before `D8` to avoid Windows command-line length limits.
+
 ## [2.2.2] - 2026-12-05
 ### Improved & Hardened
 - **Stocks widget layout polish**: Measured right-aligned columns with explicit spacing in list mode (plus automatic two-line stacked layout for ultra-narrow tiles `< 168 dp`), adaptive chart grid density (`PanelStocks.fitGrid`), and friendlier closed-market fallback text (`休市 / 暂无分时`).

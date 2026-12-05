@@ -29,16 +29,17 @@ if(!(Test-Path -LiteralPath $key)){
 if(!(Test-Path -LiteralPath $pass)){throw 'Signing password file missing. Restore your original private signing backup.'}
 $src=@(Get-ChildItem "$stage\src" -Recurse -Filter '*.java' | ForEach-Object FullName)
 Run "$jdk\javac.exe" (@('-encoding','UTF-8','-source','7','-target','7','-bootclasspath',$jar,'-cp',$zxing,'-d',$classes)+$src)
-$files=@(Get-ChildItem $classes -Recurse -Filter '*.class' | ForEach-Object FullName)
-Run "$jdk\java.exe" (@('-cp',"$bt\lib\d8.jar",'com.android.tools.r8.D8','--release','--min-api','21','--lib',$jar,'--output',$dex)+$files+@($zxing))
+$classesJar=Join-Path $stage 'classes.jar'
+Run "$jdk\jar.exe" @('cf',$classesJar,'-C',$classes,'.')
+Run "$jdk\java.exe" @('-cp',"$bt\lib\d8.jar",'com.android.tools.r8.D8','--release','--min-api','21','--lib',$jar,'--output',$dex,$classesJar,$zxing)
 $unsigned=Join-Path $stage 'unsigned.apk';$aligned=Join-Path $stage 'aligned.apk'
 Run "$bt\aapt.exe" @('package','-f','-M',"$stage\AndroidManifest.xml",'-S',"$stage\res",'-I',$jar,'-F',$unsigned)
 Push-Location $dex
 try { Run "$bt\aapt.exe" @('add',$unsigned,'classes.dex') } finally { Pop-Location }
 Run "$bt\zipalign.exe" @('-f','4',$unsigned,$aligned)
-$apk=Join-Path $dist 'PhoneBox-Lite-2.2.2.apk'
+$apk=Join-Path $dist 'PhoneBox-Lite-2.3.0.apk'
 Run "$jdk\java.exe" @('-jar',"$bt\lib\apksigner.jar",'sign','--ks',$key,'--ks-key-alias','phonebox-lite','--ks-pass',"file:$pass",'--min-sdk-version','21','--v1-signing-enabled','true','--v2-signing-enabled','true','--v4-signing-enabled','false','--out',$apk,$aligned)
 Run "$jdk\java.exe" @('-jar',"$bt\lib\apksigner.jar",'verify','--verbose','--min-sdk-version','21',$apk)
 $hash=(Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  PhoneBox-Lite-2.2.2.apk" | Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
+"$hash  PhoneBox-Lite-2.3.0.apk" | Set-Content -LiteralPath (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
 Write-Host "APK: $apk"

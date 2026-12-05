@@ -62,11 +62,15 @@ final class PanelWeather {
     }
 
     static final class DayPoint {
-        final String date, label;
+        final String date, label, sunrise, sunset;
         final double maxC, minC, rainProb, uvMax;
         final int code;
         DayPoint(String date,String label,double maxC,double minC,int code,double rainProb,double uvMax){
+            this(date,label,maxC,minC,code,rainProb,uvMax,"","");
+        }
+        DayPoint(String date,String label,double maxC,double minC,int code,double rainProb,double uvMax,String sunrise,String sunset){
             this.date=date;this.label=label;this.maxC=maxC;this.minC=minC;this.code=code;this.rainProb=rainProb;this.uvMax=uvMax;
+            this.sunrise=sunrise==null?"":sunrise;this.sunset=sunset==null?"":sunset;
         }
     }
 
@@ -90,6 +94,9 @@ final class PanelWeather {
         }
         double todayHigh(){return daily.isEmpty()?Double.NaN:daily.get(0).maxC;}
         double todayLow(){return daily.isEmpty()?Double.NaN:daily.get(0).minC;}
+        String todaySunrise(){return daily.isEmpty()?"":daily.get(0).sunrise;}
+        String todaySunset(){return daily.isEmpty()?"":daily.get(0).sunset;}
+        double todayUvMax(){return daily.isEmpty()?Double.NaN:daily.get(0).uvMax;}
     }
 
     static boolean validCoord(double lat,double lon){
@@ -183,7 +190,8 @@ final class PanelWeather {
         if(d!=null){
             JSONArray times=d.optJSONArray("time"), maxs=d.optJSONArray("temperature_2m_max"),
                 mins=d.optJSONArray("temperature_2m_min"), codes=d.optJSONArray("weather_code"),
-                rain=d.optJSONArray("precipitation_probability_max"), uv=d.optJSONArray("uv_index_max");
+                rain=d.optJSONArray("precipitation_probability_max"), uv=d.optJSONArray("uv_index_max"),
+                rises=d.optJSONArray("sunrise"), sets=d.optJSONArray("sunset");
             if(times!=null&&maxs!=null&&mins!=null){
                 int len=Math.min(times.length(),Math.min(maxs.length(),mins.length()));
                 for(int i=0;i<len&&i<10;i++){
@@ -193,7 +201,9 @@ final class PanelWeather {
                     int c=codes!=null?codes.optInt(i,-1):-1;
                     double rp=rain!=null?optDouble(rain,i):Double.NaN;
                     double u=uv!=null?optDouble(uv,i):Double.NaN;
-                    days.add(new DayPoint(ds,dayLabel(ds,i),hi,lo,c,rp,u));
+                    String sr=rises!=null?rises.optString(i,""):"";
+                    String ss=sets!=null?sets.optString(i,""):"";
+                    days.add(new DayPoint(ds,dayLabel(ds,i),hi,lo,c,rp,u,sr,ss));
                 }
             }
         }

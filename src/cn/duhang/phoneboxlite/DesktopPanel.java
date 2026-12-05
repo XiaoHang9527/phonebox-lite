@@ -46,6 +46,8 @@ final class DesktopPanel extends ViewGroup {
     private final SimpleDateFormat fmtWorld12=new SimpleDateFormat("hh:mm",Locale.US);
     private final Date scratchDate=new Date();
     private final RectF scratchRect=new RectF();
+    private final RectF scratchRect2=new RectF();
+    private final RectF boundsScratch=new RectF();
     private final Path scratchPath=new Path();
     private final Path scratchPath2=new Path();
     DesktopPanel(Context c,String pageId,PanelLayout.Grid grid,PanelLayout.Style style,PanelLayout layout) {
@@ -149,16 +151,14 @@ final class DesktopPanel extends ViewGroup {
         if(t-batteryAt>=30000){batteryAt=t;try{batteryStatus=getContext().registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));}catch(Exception e){}}
         return batteryStatus;
     }
-    static void coverBitmap(Canvas c,Bitmap b,RectF dst,Paint p,boolean cover){
-        if(b==null||dst.width()<=0||dst.height()<=0)return;
-        float scale=cover?Math.max(dst.width()/b.getWidth(),dst.height()/b.getHeight()):Math.min(dst.width()/b.getWidth(),dst.height()/b.getHeight());
-        float w=b.getWidth()*scale,h=b.getHeight()*scale,x=dst.centerX()-w/2,y=dst.centerY()-h/2;
-        c.save();c.clipRect(dst);c.drawBitmap(b,null,new RectF(x,y,x+w,y+h),p);c.restore();
+    void coverBitmap(Canvas c,Bitmap b,RectF dst,Paint p,boolean cover){
+        WidgetCanvasDraw.coverBitmap(c,b,dst,scratchRect2,p,cover);
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);Bitmap wall=asset(PanelAssets.wallpaper(layout.wallRev));
         if(wall!=null){
-            coverBitmap(c,wall,new RectF(0,0,getWidth(),getHeight()),assetPaint,true);
+            scratchRect.set(0,0,getWidth(),getHeight());
+            coverBitmap(c,wall,scratchRect,assetPaint,true);
             c.drawColor(Color.argb(Math.round(layout.wallDim*2.55f),0,0,0));
         }
     }
@@ -210,6 +210,8 @@ final class DesktopPanel extends ViewGroup {
         boolean mediaScrubbing;
         double mediaScrubMs;
         String controlSignature="";
+        private LinearGradient cachedShader;
+        private String cachedShaderKey="";
         Tile(Context ctx,final PanelLayout.Widget w){
             super(ctx);this.w=w;
             controller=(MainActivity)ctx;
@@ -219,7 +221,7 @@ final class DesktopPanel extends ViewGroup {
             if(w.type.equals("stat")||w.type.equals("gauge")||w.type.equals("chart")){
                 setOnClickListener(new OnClickListener(){public void onClick(View v){controller.showMetricHistory(w.type.equals("chart")?w.chartMetrics.get(0):w.metric);}});
                 setContentDescription(w.title+"，点按查看历史");
-            }else if(w.type.equals("weather")||w.type.equals("forecast")){
+            }else if(w.type.equals("weather")||w.type.equals("forecast")||w.type.equals("sun")){
                 setOnClickListener(new OnClickListener(){public void onClick(View v){controller.refreshWeather(true);}});
                 setContentDescription(w.title+"，点按刷新天气");
             }else if(PanelDiagnostics.airWidget(w.type)){
@@ -255,8 +257,8 @@ final class DesktopPanel extends ViewGroup {
                 boolean cover=big&&w.options.optBoolean("cover",false)&&iconData.optBoolean("iconUpload")&&b!=null;
                 float f=iconData.optString("iconSize","").equals("max")?.70f:iconData.optString("iconSize","").equals("l")?.52f:.40f;
                 float iconSide=Math.min(W*.75f,H*f);float cy=show?H*.36f:H*.5f;
-                if(cover){coverBitmap(c,b,new RectF(0,0,W,H),iconPaint,true);if(show)c.drawRect(0,H*.66f,W,H,shade(iconPaint,0xaa000000));}
-                else if(b!=null)coverBitmap(c,b,new RectF(W/2-iconSide/2,cy-iconSide/2,W/2+iconSide/2,cy+iconSide/2),iconPaint,false);
+                if(cover){scratchRect.set(0,0,W,H);coverBitmap(c,b,scratchRect,iconPaint,true);if(show)c.drawRect(0,H*.66f,W,H,shade(iconPaint,0xaa000000));}
+                else if(b!=null){scratchRect.set(W/2-iconSide/2,cy-iconSide/2,W/2+iconSide/2,cy+iconSide/2);coverBitmap(c,b,scratchRect,iconPaint,false);}
                 else{
                     String glyph=ApiData.str(iconData,"icon","");if(glyph.isEmpty())glyph=label.isEmpty()?"?":label.substring(0,1);
                     iconPaint.setTypeface(Typeface.DEFAULT);iconPaint.setTextAlign(Paint.Align.CENTER);iconPaint.setColor(fg);iconPaint.setTextSize(iconSide*.86f);
@@ -270,82 +272,31 @@ final class DesktopPanel extends ViewGroup {
                 }
             }
             void drawMediaIcon(Canvas c){
-                float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(cx,cy)*.76f;
-                if(r<2)return;Paint m=iconPaint;m.setStyle(Paint.Style.FILL);m.setColor(key.equals("playpause")?bg:fg);
-                float u=r*.55f;Path path=new Path();
-                if(key.equals("down")||key.equals("up")){
-                    m.setStyle(Paint.Style.STROKE);m.setStrokeCap(Paint.Cap.ROUND);m.setStrokeWidth(Math.max(2,u*.22f));
-                    c.drawLine(cx-u,cy,cx+u,cy,m);if(key.equals("up"))c.drawLine(cx,cy-u,cx,cy+u,m);m.setStyle(Paint.Style.FILL);
-                }else if(key.equals("playpause")){
-                    boolean playing=ApiData.obj(media!=null?media:state,"media").optBoolean("playing");
-                    if(playing){c.drawRoundRect(new RectF(cx-u*.78f,cy-u,cx-u*.18f,cy+u),u*.16f,u*.16f,m);c.drawRoundRect(new RectF(cx+u*.18f,cy-u,cx+u*.78f,cy+u),u*.16f,u*.16f,m);}
-                    else{path.moveTo(cx-u*.62f,cy-u);path.lineTo(cx+u,cy);path.lineTo(cx-u*.62f,cy+u);path.close();c.drawPath(path,m);}
-                }else if(key.equals("prev")||key.equals("next")){
-                    float d=key.equals("prev")?-1:1;path.moveTo(cx+u*d,cy);path.lineTo(cx-u*.50f*d,cy-u);path.lineTo(cx-u*.50f*d,cy+u);path.close();c.drawPath(path,m);
-                    float xx=cx+u*d;c.drawRect(xx-u*.12f,cy-u,xx+u*.12f,cy+u,m);
-                }else{
-                    path.moveTo(cx-u,cy-u*.38f);path.lineTo(cx-u*.50f,cy-u*.38f);path.lineTo(cx+u*.16f,cy-u);path.lineTo(cx+u*.16f,cy+u);path.lineTo(cx-u*.5f,cy+u*.38f);path.lineTo(cx-u,cy+u*.38f);path.close();c.drawPath(path,m);
-                    m.setStyle(Paint.Style.STROKE);m.setStrokeWidth(Math.max(2,u*.14f));m.setStrokeCap(Paint.Cap.ROUND);
-                    if(ApiData.obj(state,"audio").optBoolean("muted")){m.setColor(0xffef7770);c.drawLine(cx-u,cy+u,cx+u,cy-u,m);}
-                    else c.drawArc(new RectF(cx-u*.15f,cy-u*.82f,cx+u*1.24f,cy+u*.82f),-55,110,false,m);
-                    m.setStyle(Paint.Style.FILL);
-                }
+                boolean playing=ApiData.obj(media!=null?media:state,"media").optBoolean("playing");
+                boolean muted=ApiData.obj(state,"audio").optBoolean("muted");
+                WidgetCanvasDraw.drawMediaButtonIcon(c,iconPaint,scratchPath,scratchRect,key,playing,muted,getWidth()/2f,getHeight()/2f,Math.min(getWidth(),getHeight())*.38f,fg,bg);
             }
             void drawTimerControlIcon(Canvas c){
-                float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(cx,cy)*.74f;
-                if(r<2)return;
-                Paint m=iconPaint;float u=r*.52f;
-                boolean isPrimary=key.equals("toggle");
-                m.setColor(isPrimary?0xff071711:fg);
-                if(key.equals("toggle")){
-                    m.setStyle(Paint.Style.FILL);
-                    boolean running=false;
-                    if(kind.equals("pomodoro")){PanelPomodoro.TimerState st=controller.pomodoroState(w.options);running=st!=null&&st.running();}
-                    else if(kind.equals("timer_btn")){PanelDeskTools.QuickTimer qt=controller.quickTimer(widgetKey(),w.title);running=qt!=null&&qt.running();}
-                    else if(kind.equals("sw_btn")){PanelDeskTools.StopwatchState sw=controller.stopwatch(widgetKey());running=sw!=null&&sw.running();}
-                    if(running){
-                        c.drawRoundRect(new RectF(cx-u*.72f,cy-u,cx-u*.16f,cy+u),u*.16f,u*.16f,m);
-                        c.drawRoundRect(new RectF(cx+u*.16f,cy-u,cx+u*.72f,cy+u),u*.16f,u*.16f,m);
-                    }else{
-                        Path path=new Path();path.moveTo(cx-u*.58f,cy-u);path.lineTo(cx+u,cy);path.lineTo(cx-u*.58f,cy+u);path.close();c.drawPath(path,m);
-                    }
-                }else if(key.equals("clear")){
-                    m.setStyle(Paint.Style.STROKE);m.setStrokeWidth(Math.max(2,u*.24f));m.setStrokeCap(Paint.Cap.ROUND);
-                    c.drawLine(cx-u*.68f,cy-u*.68f,cx+u*.68f,cy+u*.68f,m);
-                    c.drawLine(cx+u*.68f,cy-u*.68f,cx-u*.68f,cy+u*.68f,m);
-                    m.setStyle(Paint.Style.FILL);
-                }else if(key.equals("lap")){
-                    m.setStyle(Paint.Style.STROKE);m.setStrokeWidth(Math.max(2,u*.20f));m.setStrokeCap(Paint.Cap.ROUND);
-                    c.drawLine(cx-u*.45f,cy-u*.78f,cx-u*.45f,cy+u*.82f,m);
-                    m.setStyle(Paint.Style.FILL);
-                    Path flag=new Path();flag.moveTo(cx-u*.42f,cy-u*.78f);flag.lineTo(cx+u*.72f,cy-u*.36f);flag.lineTo(cx-u*.42f,cy+u*.08f);flag.close();
-                    c.drawPath(flag,m);
-                }else if(key.equals("reset")){
-                    m.setStyle(Paint.Style.STROKE);m.setStrokeWidth(Math.max(2,u*.22f));m.setStrokeCap(Paint.Cap.ROUND);
-                    c.drawArc(new RectF(cx-u*.85f,cy-u*.85f,cx+u*.85f,cy+u*.85f),-135,280,false,m);
-                    m.setStyle(Paint.Style.FILL);
-                    Path arrow=new Path();float ax=cx-u*.62f,ay=cy-u*.62f;
-                    arrow.moveTo(ax-u*.34f,ay-u*.02f);arrow.lineTo(ax+u*.18f,ay-u*.34f);arrow.lineTo(ax+u*.14f,ay+u*.24f);arrow.close();
-                    c.drawPath(arrow,m);
-                }else{
-                    m.setStyle(Paint.Style.FILL);
-                    Path path=new Path();path.moveTo(cx+u*.58f,cy);path.lineTo(cx-u*.68f,cy-u*.85f);path.lineTo(cx-u*.68f,cy+u*.85f);path.close();c.drawPath(path,m);
-                    c.drawRect(cx+u*.58f,cy-u*.85f,cx+u*.84f,cy+u*.85f,m);
-                }
+                boolean running=false;
+                if(kind.equals("pomodoro")){PanelPomodoro.TimerState st=controller.pomodoroState(w.options);running=st!=null&&st.running();}
+                else if(kind.equals("timer_btn")){PanelDeskTools.QuickTimer qt=controller.quickTimer(widgetKey(),w.title);running=qt!=null&&qt.running();}
+                else if(kind.equals("sw_btn")){PanelDeskTools.StopwatchState sw=controller.stopwatch(widgetKey());running=sw!=null&&sw.running();}
+                WidgetCanvasDraw.drawTimerControlIcon(c,iconPaint,scratchPath,scratchRect,key,running,getWidth()/2f,getHeight()/2f,Math.min(getWidth(),getHeight())*.37f,fg);
             }
             void drawCheckRow(Canvas c){
                 float W=getWidth(),H=getHeight();if(W<8||H<8)return;
                 float box=Math.min(H*.56f,20*unit), left=8*unit, cy=H/2f;
                 Paint m=iconPaint;
+                scratchRect.set(left,cy-box/2,left+box,cy+box/2);
                 if(lastActive){
                     m.setStyle(Paint.Style.FILL);m.setColor(accent);
-                    c.drawRoundRect(new RectF(left,cy-box/2,left+box,cy+box/2),box*.24f,box*.24f,m);
+                    c.drawRoundRect(scratchRect,box*.24f,box*.24f,m);
                     m.setStyle(Paint.Style.STROKE);m.setColor(0xff071711);m.setStrokeWidth(Math.max(1.8f,box*.14f));m.setStrokeCap(Paint.Cap.ROUND);
                     c.drawLine(left+box*.22f,cy+box*.02f,left+box*.44f,cy+box*.26f,m);
                     c.drawLine(left+box*.44f,cy+box*.26f,left+box*.80f,cy-box*.22f,m);
                 }else{
                     m.setStyle(Paint.Style.STROKE);m.setColor(muted);m.setStrokeWidth(Math.max(1.2f,unit));
-                    c.drawRoundRect(new RectF(left,cy-box/2,left+box,cy+box/2),box*.24f,box*.24f,m);
+                    c.drawRoundRect(scratchRect,box*.24f,box*.24f,m);
                 }
                 m.setStyle(Paint.Style.FILL);
                 float tx=left+box+8*unit, avail=Math.max(1,W-tx-6*unit);
@@ -401,12 +352,24 @@ final class DesktopPanel extends ViewGroup {
             List<JSONObject> selected=isShortcut()?PanelActions.selected(shortcuts,w):Collections.<JSONObject>emptyList();
             List<JSONObject> appList=w.type.equals("apps")?PanelControl.sortedApps(controller.appsData(),w.options):Collections.<JSONObject>emptyList();
             List<String> checkItems=w.type.equals("checklist")?PanelDeskTools.parseLines(w.options,"items"):Collections.<String>emptyList();
+            List<PanelDeckControls.ChoiceItem> deckChoices=(w.type.equals("audio-outputs")||w.type.equals("audio-inputs"))
+                ?PanelDeckControls.audioDevices(controller.audioState(),w.type.equals("audio-inputs"),w.options)
+                :w.type.equals("power-plans")?PanelDeckControls.powerPlans(controller.audioState())
+                :Collections.<PanelDeckControls.ChoiceItem>emptyList();
+            List<PanelDeckControls.MonitorItem> monItems=w.type.equals("brightness")
+                ?PanelDeckControls.monitors(controller.audioState(),w.options)
+                :Collections.<PanelDeckControls.MonitorItem>emptyList();
             String sig=w.type;
             if(isShortcut())for(JSONObject o:selected)sig+="|"+o.toString();
             else if(w.type.equals("apps")){for(int i=0;i<Math.min(16,appList.size());i++)sig+="|"+appList.get(i).optString("id");}
             else if(w.type.equals("checklist")){for(String it:checkItems)sig+="|"+it;}
             else if(w.type.equals("timer")){PanelDeskTools.QuickTimer qt=controller.quickTimer(widgetKey(),w.title);sig+="|"+(qt!=null&&qt.active()?"run":"pre");}
             else if(w.type.equals("stopwatch")){PanelDeskTools.StopwatchState sw=controller.stopwatch(widgetKey());sig+="|"+(sw!=null&&sw.running()?"run":"idle");}
+            else if(w.type.equals("audio-outputs")||w.type.equals("audio-inputs")||w.type.equals("power-plans")){
+                for(PanelDeckControls.ChoiceItem ci:deckChoices)sig+="|"+ci.id+":"+ci.label;
+            }else if(w.type.equals("brightness")){
+                for(PanelDeckControls.MonitorItem mi:monItems)sig+="|"+mi.id+":"+mi.controllable;
+            }
             if(!sig.equals(controlSignature)){
                 controlSignature=sig;removeAllViews();buttons.clear();slider=null;mixer=null;
                 if(isShortcut()){
@@ -485,6 +448,40 @@ final class DesktopPanel extends ViewGroup {
                 }else if(w.type.equals("media-modes")){
                     addAction("shuffle","随机","mmode",accent,new OnClickListener(){public void onClick(View v){controller.dashboardMediaMode(w.options,"shuffle");}});
                     addAction("repeat","循环","mmode",accent,new OnClickListener(){public void onClick(View v){controller.dashboardMediaMode(w.options,"repeat");}});
+                }else if(w.type.equals("audio-outputs")||w.type.equals("audio-inputs")||w.type.equals("power-plans")){
+                    for(final PanelDeckControls.ChoiceItem ci:deckChoices){
+                        addAction(ci.id,ci.label,"deck_choice",accent,new OnClickListener(){public void onClick(View v){controller.dashboardDeckAction(ci.label,ci.actionPath,ci.confirm);}});
+                    }
+                }else if(w.type.equals("brightness")){
+                    for(int i=0;i<monItems.size();i++){
+                        final int idx=i;
+                        final PanelDeckControls.MonitorItem mi=monItems.get(i);
+                        addAction("bdec_"+i,"−10%","deck_bright",accent,new OnClickListener(){public void onClick(View v){
+                            List<PanelDeckControls.MonitorItem> cur=PanelDeckControls.monitors(controller.audioState(),w.options);
+                            if(idx<cur.size()&&cur.get(idx).controllable){
+                                int next=PanelDeckControls.clampBrightness(cur.get(idx).brightness,-10);
+                                controller.dashboardDeckAction(cur.get(idx).name+" 亮度 "+next+"%",PanelDeckControls.brightnessCommandPath(cur.get(idx).id,next),false);
+                            }
+                        }});
+                        addAction("binc_"+i,"+10%","deck_bright",accent,new OnClickListener(){public void onClick(View v){
+                            List<PanelDeckControls.MonitorItem> cur=PanelDeckControls.monitors(controller.audioState(),w.options);
+                            if(idx<cur.size()&&cur.get(idx).controllable){
+                                int next=PanelDeckControls.clampBrightness(cur.get(idx).brightness,10);
+                                controller.dashboardDeckAction(cur.get(idx).name+" 亮度 "+next+"%",PanelDeckControls.brightnessCommandPath(cur.get(idx).id,next),false);
+                            }
+                        }});
+                        if(!mi.controllable){buttons.get(buttons.size()-2).setEnabled(false);buttons.get(buttons.size()-1).setEnabled(false);}
+                    }
+                }else if(w.type.equals("desktops")){
+                    addAction("dprev","← 上一桌面","deck_cmd",accent,new OnClickListener(){public void onClick(View v){controller.dashboardDeckAction("上一虚拟桌面",PanelDeckControls.desktopCommandPath(-1),false);}});
+                    addAction("dnext","下一桌面 →","deck_cmd",accent,new OnClickListener(){public void onClick(View v){controller.dashboardDeckAction("下一虚拟桌面",PanelDeckControls.desktopCommandPath(1),false);}});
+                }else if(w.type.equals("system-keys")){
+                    addAction("lock","锁屏","deck_sys",0xfff59e0b,new OnClickListener(){public void onClick(View v){controller.dashboardDeckAction("锁定电脑",PanelDeckControls.systemKeyCommandPath("lock"),true);}});
+                    addAction("monoff","关闭显示器","deck_sys",0xfff59e0b,new OnClickListener(){public void onClick(View v){controller.dashboardDeckAction("关闭电脑显示器",PanelDeckControls.systemKeyCommandPath("monitor-off"),true);}});
+                }else if(w.type.equals("power-controls")){
+                    addAction("sleep","睡眠","deck_pwr",0xfff59e0b,new OnClickListener(){public void onClick(View v){controller.dashboardPowerControl("sleep");}});
+                    addAction("restart","重启","deck_pwr",0xffef7770,new OnClickListener(){public void onClick(View v){controller.dashboardPowerControl("restart");}});
+                    addAction("shutdown","关机","deck_pwr",0xffef7770,new OnClickListener(){public void onClick(View v){controller.dashboardPowerControl("shutdown");}});
                 }
                 requestLayout();
             }
@@ -510,6 +507,14 @@ final class DesktopPanel extends ViewGroup {
                     enabled=fresh&&(b.key.equals("shuffle")?mpPlayer.optBoolean("canShuffle",false):mpPlayer.optBoolean("canRepeat",false));
                 }else if(b.kind.equals("app")){
                     enabled=can&&ApiData.obj(controller.appsData(),"").optBoolean("canOpen",controller.appsData()!=null&&controller.appsData().optBoolean("canOpen",false));
+                }else if(b.kind.equals("deck_choice")){
+                    enabled=can&&controller.audioFresh();
+                    for(PanelDeckControls.ChoiceItem ci:deckChoices)if(ci.id.equals(b.key)){active=ci.selected;break;}
+                }else if(b.kind.equals("deck_bright")){
+                    int miIdx=i/2;
+                    enabled=can&&controller.audioFresh()&&miIdx<monItems.size()&&monItems.get(miIdx).controllable;
+                }else if(b.kind.equals("deck_pwr")){
+                    enabled=can&&controller.audioFresh()&&PanelDeckControls.allowPower(controller.audioState());
                 }
                 b.paint(active,enabled);if(b.kind.equals("shortcut")||b.kind.equals("media")||b.kind.equals("pomodoro")||b.kind.equals("timer_btn")||b.kind.equals("sw_btn")||b.kind.equals("check"))b.invalidate();
             }
@@ -566,11 +571,30 @@ final class DesktopPanel extends ViewGroup {
             }else if(w.type.equals("checklist")){
                 float top=22, rowH=Math.max(18,(ch-top)/Math.max(1,buttons.size()));
                 x=0;y=top+index*rowH+1;ww=cw;hh=Math.max(14,rowH-3);
-            }else if(w.type.equals("media-modes")){
+            }else if(w.type.equals("media-modes")||w.type.equals("desktops")||w.type.equals("system-keys")){
                 float cellW=cw/2f;
-                x=index*cellW+2;y=ch*.56f;ww=Math.max(1,cellW-4);hh=Math.max(20,ch*.38f);
+                x=index*cellW+2;y=Math.max(22,ch*.42f);ww=Math.max(1,cellW-4);hh=Math.max(20,ch-y-2);
+            }else if(w.type.equals("power-controls")){
+                float cellW=cw/3f;
+                x=index*cellW+2;y=Math.max(22,ch*.46f);ww=Math.max(1,cellW-4);hh=Math.max(20,ch-y-2);
+            }else if(w.type.equals("audio-outputs")||w.type.equals("audio-inputs")||w.type.equals("power-plans")){
+                String lay=w.options.optString("layout","vertical");
+                int cols="horizontal".equals(lay)?Math.max(1,buttons.size()):"grid".equals(lay)?Math.min(3,Math.max(2,(int)(cw/84))):1;
+                cols=Math.min(cols,Math.max(1,buttons.size()));
+                int rows=Math.max(1,(buttons.size()+cols-1)/cols);
+                float top=Math.min(22,ch*.20f);
+                float cellW=cw/cols, cellH=(ch-top)/rows;
+                x=index%cols*cellW+2;y=top+index/cols*cellH+2;ww=Math.max(1,cellW-4);hh=Math.max(14,cellH-4);
+            }else if(w.type.equals("brightness")){
+                int monCount=Math.max(1,buttons.size()/2);
+                int row=index/2;boolean isInc=(index%2)==1;
+                float top=20, rowH=(ch-top)/monCount;
+                float btnW=Math.min(46,cw*.22f), btnH=Math.min(26,rowH*.58f);
+                y=top+row*rowH+(rowH-btnH)/2f;
+                x=isInc?cw-btnW:cw-btnW*2-4;ww=btnW;hh=Math.max(14,btnH);
             }
-            return new RectF((x+pad)*unit,(y+pad)*unit,(x+pad+ww)*unit,(y+pad+hh)*unit);
+            boundsScratch.set((x+pad)*unit,(y+pad)*unit,(x+pad+ww)*unit,(y+pad+hh)*unit);
+            return boundsScratch;
         }
         @Override public boolean onTouchEvent(android.view.MotionEvent e){
             if((w.type.equals("media")||w.type.equals("media-seek"))&&getWidth()>4&&getHeight()>4){
@@ -652,11 +676,21 @@ final class DesktopPanel extends ViewGroup {
             if(!clear||base!=Color.TRANSPARENT){
                 int mediaAmbient=(t.equals("media")&&w.background.isEmpty()&&!w.style.mode.equals("flat"))?artTintColor(asset(PanelAssets.art(ApiData.obj(media!=null?media:state,"media")))):0;
                 if(mediaAmbient!=0){
-                    int topCol=blend(base,mediaAmbient,.22f), midCol=blend(base,mediaAmbient,.08f);
-                    p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,W,H,new int[]{topCol,midCol,base},null,Shader.TileMode.CLAMP));
+                    String sk="m:"+mediaAmbient+":"+base+":"+Math.round(W)+":"+Math.round(H);
+                    if(cachedShader==null||!sk.equals(cachedShaderKey)){
+                        int topCol=blend(base,mediaAmbient,.22f), midCol=blend(base,mediaAmbient,.08f);
+                        cachedShader=new LinearGradient(0,0,W,H,new int[]{topCol,midCol,base},null,Shader.TileMode.CLAMP);
+                        cachedShaderKey=sk;
+                    }
+                    p.setStyle(Paint.Style.FILL);p.setShader(cachedShader);
                     scratchRect.set(0,0,W,H);c.drawRoundRect(scratchRect,w.style.radius,w.style.radius,p);p.setShader(null);
                 }else if(w.style.mode.equals("glass")&&!layout.eInk){
-                    p.setStyle(Paint.Style.FILL);p.setShader(new LinearGradient(0,0,W,H,new int[]{blend(base,fg,.14f),base,blend(base,accent,.08f)},null,Shader.TileMode.CLAMP));
+                    String sk="g:"+base+":"+fg+":"+accent+":"+Math.round(W)+":"+Math.round(H);
+                    if(cachedShader==null||!sk.equals(cachedShaderKey)){
+                        cachedShader=new LinearGradient(0,0,W,H,new int[]{blend(base,fg,.14f),base,blend(base,accent,.08f)},null,Shader.TileMode.CLAMP);
+                        cachedShaderKey=sk;
+                    }
+                    p.setStyle(Paint.Style.FILL);p.setShader(cachedShader);
                     scratchRect.set(0,0,W,H);c.drawRoundRect(scratchRect,w.style.radius,w.style.radius,p);p.setShader(null);
                 }else{
                     if(wall&&!w.style.mode.equals("flat")&&w.background.isEmpty())base=(base&0x00ffffff)|0xd9000000;
@@ -673,7 +707,10 @@ final class DesktopPanel extends ViewGroup {
                 else if(t.equals("media-modes"))mediaModesTile();
                 else if(t.equals("weather"))weatherTile();
                 else if(t.equals("forecast"))forecastTile();
+                else if(t.equals("sun"))sunTile();
+                else if(t.equals("moon"))moonTile();
                 else if(PanelDiagnostics.airWidget(t))airQualityTile();
+                else if(PanelDeckControls.isDeckWidget(t))deckTile();
                 else if(t.equals("pomodoro"))pomodoroTile();
                 else if(t.equals("focushistory"))focusHistoryTile();
                 else if(t.equals("countdown"))countdownTile();
@@ -789,7 +826,7 @@ final class DesktopPanel extends ViewGroup {
             PanelMediaControls g=new PanelMediaControls(contentW,contentH);
             float side=Math.min(contentH*(g.split?.36f:.55f),contentW*.32f),top=contentH*.025f;
             Bitmap art=asset(PanelAssets.art(m));rounded(0,top,side,side,10,blend(card,accent,.17f));
-            if(art!=null){canvas.save();Path clip=new Path();clip.addRoundRect(new RectF(0,top,side,top+side),10,10,Path.Direction.CW);canvas.clipPath(clip);coverBitmap(canvas,art,new RectF(0,top,side,top+side),assetPaint,true);canvas.restore();}
+            if(art!=null){canvas.save();scratchPath.reset();scratchRect.set(0,top,side,top+side);scratchPath.addRoundRect(scratchRect,10,10,Path.Direction.CW);canvas.clipPath(scratchPath);coverBitmap(canvas,art,scratchRect,assetPaint,true);canvas.restore();}
             else txt("♫",side/2,top+side/2,side*.48f,accent,false,side,true);
             float x=side+Math.min(12,contentW*.035f),avail=contentW-x;
             String app=ApiData.str(m,"app","电脑媒体");if(app.equalsIgnoreCase("cloudmusic"))app="网易云音乐";
@@ -1031,6 +1068,88 @@ final class DesktopPanel extends ViewGroup {
             String m2="O₃ "+PanelAirQuality.fmtUg(aq.ozone)+"  ·  NO₂ "+PanelAirQuality.fmtUg(aq.no2)+" μg/m³";
             mediaLine(m1,0,contentH*.72f,Math.min(12,contentH*.12f),fg,false,contentW);
             mediaLine(m2,0,contentH*.89f,Math.min(10.5f,contentH*.10f),muted,false,contentW);
+        }
+        void sunTile(){
+            heading(layout.weather.city.isEmpty()?"日出日落":"日出日落 · "+layout.weather.city);
+            PanelWeather.Snapshot wx=controller.weatherSnapshot();
+            long now=System.currentTimeMillis();
+            PanelSky.MoonInfo moon=PanelSky.moonPhase(now);
+            if(wx==null){
+                txt(controller.weatherStatusText(),contentW/2,contentH*.52f,Math.min(13,contentH*.13f),muted,false,contentW,true);
+                txt(moon.name+" · 照度 "+moon.litPercent()+"%",contentW/2,contentH*.84f,Math.min(11,contentH*.11f),muted,false,contentW,true);
+                return;
+            }
+            PanelSky.SunInfo sun=PanelSky.computeSun(wx.todaySunrise(),wx.todaySunset(),wx.todayUvMax(),now);
+            String uv=PanelSky.uvLabel(sun.uvMax);
+            if(!uv.isEmpty()){
+                mediaFont(11,0xfff59e0b,true);float uw=mediaPaint.measureText(uv);
+                mediaLine(uv,Math.max(contentW*.55f,contentW-uw),9,11,0xfff59e0b,true,contentW*.45f);
+            }
+            float arcTop=Math.min(22,contentH*.18f), arcH=Math.max(24,contentH*.40f);
+            WidgetCanvasDraw.drawSunArc(canvas,p,scratchRect,0,arcTop,contentW,arcH,sun.progress,sun.isDaylight,line,0xfff59e0b,0xfffbbf24);
+            float rowY=arcTop+arcH+Math.min(14,contentH*.12f);
+            mediaLine("↑ "+sun.sunriseText,0,rowY,Math.min(12,contentH*.11f),fg,true,contentW*.36f);
+            txt(sun.daylightLeftText,contentW/2,rowY,Math.min(11.5f,contentH*.10f),muted,false,contentW*.42f,true);
+            String ssTxt="↓ "+sun.sunsetText;mediaFont(Math.min(12,contentH*.11f),fg,true);
+            float sw=mediaPaint.measureText(ssTxt);
+            mediaLine(ssTxt,Math.max(contentW*.64f,contentW-sw),rowY,Math.min(12,contentH*.11f),fg,true,contentW*.36f);
+            float footY=Math.min(contentH-8,rowY+Math.max(16,contentH*.16f));
+            String foot=sun.totalDaylightText+(sun.totalDaylightText.isEmpty()?"":"  ·  ")+moon.name+" "+moon.litPercent()+"%";
+            mediaLine(foot,0,footY,Math.min(10.5f,contentH*.095f),muted,false,contentW);
+        }
+        void moonTile(){
+            heading("月相");
+            PanelSky.MoonInfo moon=PanelSky.moonPhase(System.currentTimeMillis());
+            float top=Math.min(22,contentH*.22f), availH=Math.max(24,contentH-top);
+            float r=Math.max(12,Math.min(availH*.40f,contentW*.20f));
+            float cx=r+6, cy=top+availH*.50f;
+            WidgetCanvasDraw.drawMoonDisc(canvas,p,scratchPath,scratchRect,cx,cy,r,moon,0xfffef3c7,blend(bg,fg,.10f),muted);
+            float tx=cx+r+12, tw=Math.max(20,contentW-tx);
+            mediaLine(moon.name,tx,top+availH*.26f,Math.min(18,availH*.28f),fg,true,tw);
+            mediaLine("照度 "+moon.litPercent()+"%  ·  月龄 "+String.format(Locale.US,"%.1f天",moon.ageDays),tx,top+availH*.56f,Math.min(12,availH*.18f),accent,false,tw);
+            mediaLine(moon.nextEvent,tx,top+availH*.82f,Math.min(11,availH*.16f),muted,false,tw);
+        }
+        void deckTile(){
+            String title=ApiData.str(w.options,"title","");
+            if(title.isEmpty()){
+                if(w.type.equals("audio-outputs"))title="音频输出";
+                else if(w.type.equals("audio-inputs"))title="麦克风输入";
+                else if(w.type.equals("power-plans"))title="电源计划";
+                else if(w.type.equals("brightness"))title="显示器亮度";
+                else if(w.type.equals("desktops"))title="虚拟桌面";
+                else if(w.type.equals("system-keys"))title="锁定与熄屏";
+                else title="电源控制";
+            }
+            heading(title);
+            if(w.type.equals("audio-outputs")||w.type.equals("audio-inputs")||w.type.equals("power-plans")){
+                if(buttons.isEmpty()){
+                    txt(!online?"电脑未连接":!controller.audioFresh()?"正在读取设备列表…":"未检测到可切换设备",contentW/2,contentH*.56f,Math.min(13,contentH*.14f),muted,false,contentW,true);
+                }
+                return;
+            }
+            if(w.type.equals("brightness")){
+                List<PanelDeckControls.MonitorItem> mons=PanelDeckControls.monitors(controller.audioState(),w.options);
+                if(mons.isEmpty()){
+                    txt(!online?"电脑未连接":!controller.audioFresh()?"正在读取显示器…":"未检测到显示器",contentW/2,contentH*.56f,Math.min(13,contentH*.14f),muted,false,contentW,true);
+                    return;
+                }
+                float top=20, rowH=(contentH-top)/mons.size();
+                float btnW=Math.min(46,contentW*.22f), textW=Math.max(24,contentW-btnW*2-10);
+                for(int i=0;i<mons.size();i++){
+                    PanelDeckControls.MonitorItem mi=mons.get(i);
+                    float y0=top+i*rowH;
+                    String right=mi.controllable?(mi.brightness+"%"):"不支持 DDC/CI";
+                    mediaLine(mi.name+"  "+right,0,y0+rowH*.34f,Math.min(12,rowH*.34f),mi.controllable?fg:muted,mi.controllable,textW);
+                    bar(0,y0+rowH*.66f,textW,Math.min(5,rowH*.16f),mi.controllable?mi.brightness:0,mi.controllable?accent:line);
+                }
+                return;
+            }
+            if(w.type.equals("power-controls")){
+                boolean allowed=PanelDeckControls.allowPower(controller.audioState());
+                txt(allowed?"点按后弹窗二次确认执行":"需在电脑端开启电源控制权限",0,Math.max(24,contentH*.31f),Math.min(11,contentH*.12f),allowed?muted:0xfff59e0b,false,contentW,false);
+            }else if(w.type.equals("system-keys")){
+                txt("执行前弹窗确认",0,Math.max(24,contentH*.28f),Math.min(11,contentH*.12f),muted,false,contentW,false);
+            }
         }
         void focusHistoryTile(){
             heading("专注历史");
@@ -1319,11 +1438,8 @@ final class DesktopPanel extends ViewGroup {
                 String k=w.type.equals("chart")?w.chartMetrics.get(i):w.metric;double[] a=history[i];double peak=percent(k)||k.endsWith("temp")?100:1;
                 for(int j=0;j<n;j++)if(ApiData.finite(a[j]))peak=Math.max(peak,a[j]*1.05);
                 int col=color(w.color,metricColor(k));
-                if(w.type.equals("stat")){float span=Math.max(1f,historyTimes[n-1]-historyTimes[0]);Path area=new Path();boolean active=false;float lastX=x;
-                    for(int j=0;j<n;j++){float xx=x+(historyTimes[j]-historyTimes[0])*width/span;
-                        if(!ApiData.finite(a[j])){if(active){area.lineTo(lastX,y+height);area.close();active=false;}continue;}
-                        float yy=y+height*(1-(float)(a[j]/peak));if(!active){area.moveTo(xx,y+height);area.lineTo(xx,yy);active=true;}else area.lineTo(xx,yy);lastX=xx;}
-                    if(active){area.lineTo(lastX,y+height);area.close();}fill((col&0xffffff)|0x26000000);canvas.drawPath(area,p);
+                if(w.type.equals("stat")){
+                    WidgetCanvasDraw.drawStatArea(canvas,p,scratchPath,historyTimes,a,n,peak,x,y,width,height,col);
                 }
                 for(int j=1;j<n;j++)if(ApiData.finite(a[j-1])&&ApiData.finite(a[j])){
                     float span=Math.max(1f,historyTimes[n-1]-historyTimes[0]);
