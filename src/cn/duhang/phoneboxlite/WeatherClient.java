@@ -34,7 +34,7 @@ final class WeatherClient {
     private static final String AIR_HOST="air-quality-api.open-meteo.com";
 
     // Official ISRG Root X1 (SHA-256: 96BCEC06264976F37460779ACF28C5A7CFE8A3C0AAE11A8FFCEE05C0BDDF08C6)
-    private static final String ISRG_ROOT_X1_PEM=
+    static final String ISRG_ROOT_X1_PEM=
         "-----BEGIN CERTIFICATE-----\n"+
         "MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw\n"+
         "TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh\n"+
@@ -68,7 +68,7 @@ final class WeatherClient {
         "-----END CERTIFICATE-----\n";
 
     // Official ISRG Root X2 (SHA-256: 69729B8E15A86EFC177A57AFB7171DFC64ADD28C2FCA8CF1507E34453CCB1470)
-    private static final String ISRG_ROOT_X2_PEM=
+    static final String ISRG_ROOT_X2_PEM=
         "-----BEGIN CERTIFICATE-----\n"+
         "MIICGzCCAaGgAwIBAgIQQdKd0XLq7qeAwSxs6S+HUjAKBggqhkjOPQQDAzBPMQsw\n"+
         "CQYDVQQGEwJVUzEpMCcGA1UEChMgSW50ZXJuZXQgU2VjdXJpdHkgUmVzZWFyY2gg\n"+

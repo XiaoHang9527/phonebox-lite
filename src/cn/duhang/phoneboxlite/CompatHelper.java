@@ -21,6 +21,7 @@ final class CompatHelper {
     static final String CH_AI="phonebox_ai";
     static final String CH_TIMER="phonebox_timer";
     static final String CH_HW="phonebox_hw";
+    static final String CH_UPDATE="phonebox_update";
 
     static final String PERM_CAMERA="android.permission.CAMERA";
     static final String PERM_POST_NOTIFICATIONS="android.permission.POST_NOTIFICATIONS";
@@ -88,11 +89,11 @@ final class CompatHelper {
         }catch(Exception ignored){try{act.startActivity(new Intent("android.settings.APPLICATION_DETAILS_SETTINGS",Uri.parse("package:"+act.getPackageName())));}catch(Exception ignored2){}}
     }
     static String channelId(String base,boolean sound,boolean vibrate){return base+"_v2_"+(sound?"s":"q")+(vibrate?"v":"n");}
-    static String channelName(String base){return CH_AI.equals(base)?"AI 任务与额度提醒":CH_TIMER.equals(base)?"番茄钟与倒计时":"硬件异常告警";}
+    static String channelName(String base){return CH_AI.equals(base)?"AI 任务与额度提醒":CH_TIMER.equals(base)?"番茄钟与倒计时":CH_UPDATE.equals(base)?"应用在线更新":"硬件异常告警";}
     // The system owns the permission prompt for target SDK 26. Create quiet channels once at launch.
     static void ensureNotificationChannels(Context ctx){
         if(ctx==null||Build.VERSION.SDK_INT<26||channelsReady)return;
-        try{for(String base:new String[]{CH_AI,CH_TIMER,CH_HW})ensureChannel(ctx,base,false,false);channelsReady=true;}catch(Exception ignored){}
+        try{for(String base:new String[]{CH_AI,CH_TIMER,CH_HW,CH_UPDATE})ensureChannel(ctx,base,false,false);channelsReady=true;}catch(Exception ignored){}
     }
     static void ensureChannel(Context ctx,String base,boolean sound,boolean vibrate)throws Exception{
         Object nm=ctx.getSystemService(Context.NOTIFICATION_SERVICE);if(nm==null)throw new IllegalStateException("notification manager unavailable");
@@ -117,5 +118,37 @@ final class CompatHelper {
             return ctor.newInstance(ctx,channelId(base,sound,vibrate));
         }
         return new Notification.Builder(ctx);
+    }
+
+    static boolean canRequestPackageInstalls(Context ctx){
+        if(ctx==null||Build.VERSION.SDK_INT<26)return true;
+        try{
+            Object pm=ctx.getPackageManager();
+            Object res=pm.getClass().getMethod("canRequestPackageInstalls").invoke(pm);
+            return Boolean.TRUE.equals(res);
+        }catch(Exception ignored){return true;}
+    }
+
+    static void openUnknownSourcesSettings(Activity act){
+        if(act==null)return;
+        try{
+            Intent in=new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES",Uri.parse("package:"+act.getPackageName()));
+            act.startActivity(in);
+        }catch(Exception ignored){
+            try{act.startActivity(new Intent("android.settings.APPLICATION_DETAILS_SETTINGS",Uri.parse("package:"+act.getPackageName())));}catch(Exception ignored2){}
+        }
+    }
+
+    static Intent buildInstallApkIntent(Context ctx,java.io.File internalApk,java.io.File externalApk){
+        Intent in=new Intent(Intent.ACTION_VIEW);
+        in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if(Build.VERSION.SDK_INT>=24){
+            in.setDataAndType(UpdateFileProvider.apkUri(),UpdateFileProvider.APK_MIME);
+            in.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        }else{
+            java.io.File target=(externalApk!=null&&externalApk.exists())?externalApk:internalApk;
+            in.setDataAndType(Uri.fromFile(target),UpdateFileProvider.APK_MIME);
+        }
+        return in;
     }
 }

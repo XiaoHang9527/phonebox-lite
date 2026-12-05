@@ -2,6 +2,16 @@
 
 All notable changes to PhoneBox Lite are documented in this file.
 
+## [2.4.0] - 2026-12-06
+### Added
+- **GitHub Releases Online Updater & Auto-Reminder**:
+  - Added `PanelUpdater` (semver comparison, strict GitHub/CDN HTTPS URL allowlist, release-notes Chinese summary extraction, SHA-256 digest & `SHA256SUMS` parsing, 6-hour auto-check cadence & per-version ignore/dedup policy).
+  - Added `UpdateClient` bundling official Root CAs (`Sectigo Root E46`, `USERTrust ECC/RSA`, `DigiCert Global Root G2`, `ISRG Root X1/X2`) alongside the system trust store so Android 5.0/5.1 verifies GitHub API & CDN over full TLS 1.2 without weakening certificate validation.
+  - Added `PanelUpdateDialog` (update available dialog with version diff, notes, size, SHA-256 badge, ignore/later/download buttons, live download progress bar with cancel, streaming SHA-256 integrity check before install, Android 8+ unknown-sources guidance, and browser fallback).
+  - Added zero-dependency read-only `UpdateFileProvider` (`ContentProvider`) + `REQUEST_INSTALL_PACKAGES` + `phonebox_update` notification channel so overwrite upgrades work cleanly across Android 5.0–15.
+  - Added automatic foreground update check & reminder (dialog + notification) with toggle in **Settings → 在线更新 · 本机维护** and manual check entries in both **Menu → 连接与维护** and **Settings**.
+- Added `UpdaterTest` (46 assertions), bringing automated coverage to **23 unit suites / 1,025 assertions**.
+
 ## [2.3.3] - 2026-12-05
 ### Fixed
 - **Instant play/pause icon response & faster media state sync**:

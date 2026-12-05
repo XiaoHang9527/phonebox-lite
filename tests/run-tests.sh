@@ -8,7 +8,7 @@ ANDROID_JAR="${SDK_PLATFORM:-../toolchain/platform/android-5.1.1/android.jar}"
 mkdir -p build/test-classes build/mock
 CP="$JSON_JAR:$ANDROID_JAR:lib/zxing-core-3.5.3.jar"
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -cp "$CP" -d build/test-classes src/cn/duhang/phoneboxlite/*.java tests/*.java
-for T in GeometryTest ControlTest FormatTest RuntimeTest AiTest AdvancedTest MonitorTest DiagnosticsTest ScenesTest CompatTest OrientationTest LayoutTest WeatherTest MediaProgressTest PomodoroTest DisplayGuardTest AirQualityTest DeskToolsTest StocksTest SkyTest DeckControlsTest PowerSequenceTest; do
+for T in GeometryTest ControlTest FormatTest RuntimeTest AiTest AdvancedTest MonitorTest DiagnosticsTest ScenesTest CompatTest OrientationTest LayoutTest WeatherTest MediaProgressTest PomodoroTest DisplayGuardTest AirQualityTest DeskToolsTest StocksTest SkyTest DeckControlsTest PowerSequenceTest UpdaterTest; do
     "$JAVA_HOME/bin/java" -cp "build/test-classes:$CP" "cn.duhang.phoneboxlite.$T"
 done
 openssl req -x509 -newkey rsa:2048 -nodes -keyout build/mock/key.pem -out build/mock/cert.pem -days 2 -subj /CN=PhoneBox-Lite-test >/dev/null 2>&1

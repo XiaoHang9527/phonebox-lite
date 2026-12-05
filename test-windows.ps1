@@ -15,7 +15,7 @@ $runCp="$stage/classes;$stage/android.jar"
 if(!(Test-Path -LiteralPath $jsonJar)){throw "Missing json-test.jar; full regression requires org.json test dependency."}
 if(Test-Path -LiteralPath $jsonJar){
     Copy-Item -LiteralPath $jsonJar -Destination "$stage/json-test.jar"
-    $tests+=@('LayoutTest','WeatherTest','MediaProgressTest','PomodoroTest','DisplayGuardTest','AirQualityTest','DeskToolsTest','StocksTest','SkyTest','DeckControlsTest','PowerSequenceTest')
+    $tests+=@('LayoutTest','WeatherTest','MediaProgressTest','PomodoroTest','DisplayGuardTest','AirQualityTest','DeskToolsTest','StocksTest','SkyTest','DeckControlsTest','PowerSequenceTest','UpdaterTest')
     $cp="$stage/json-test.jar;$cp"
     $runCp="$stage/classes;$stage/json-test.jar;$stage/android.jar"
 }

@@ -40,7 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    static final String APP_VERSION="2.3.3";
+    static final String APP_VERSION="2.4.0";
     private static final int REQ_NOTIF=2102;
     static final int BG=0xff0d1925,CARD=0xff172b3b,BOX=0xff253f50,FG=0xffeff7fc,
         MUTED=0xffa9bfce,TEAL=0xff50e3c2,BLUE=0xff78b6ff,YELLOW=0xffffc278,RED=0xffff9d8d;
@@ -49,6 +49,7 @@ public final class MainActivity extends Activity {
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     final ExecutorService imageWorker=Executors.newSingleThreadExecutor();
     final ExecutorService weatherWorker=Executors.newSingleThreadExecutor();
+    final ExecutorService updateWorker=Executors.newSingleThreadExecutor();
     private PanelAssets panelAssets=new PanelAssets();private boolean imageBusy;
     private final PanelMediaProgress mediaProgress=new PanelMediaProgress();
     private final PanelPomodoro pomodoro=new PanelPomodoro();
@@ -72,6 +73,12 @@ public final class MainActivity extends Activity {
     private PanelPowerSequence.Gate powerGate;
     private void cancelPower(){if(powerGate!=null)powerGate.cancel();}
     private int pomodoroNotificationId=21001;
+    private int updateNotificationId=23001;
+    boolean autoCheckUpdates=true;
+    private boolean updateBusy=false;
+    private long lastUpdateCheckWall=0,lastUpdateFailWall=0;
+    private String ignoredUpdateVersion="",remindedUpdateVersion="";
+    PanelUpdater.ReleaseInfo latestUpdate;
     private final SimpleDateFormat fmtDay=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
     private final SimpleDateFormat fmtHM=new SimpleDateFormat("HH:mm",Locale.US);
     private final SimpleDateFormat fmtHMS=new SimpleDateFormat("HH:mm:ss",Locale.US);
@@ -137,7 +144,7 @@ public final class MainActivity extends Activity {
             aodView.update(desktopLayout!=null&&desktopLayout.hour12,desktopLayout==null?null:desktopLayout.weather,weatherSnapshot());
             pollWeather(false);
         }else{
-            header();updateDesktop();tickAutomation();poll(false);pollWeather(false);pollAirQuality(false);
+            header();updateDesktop();tickAutomation();poll(false);pollWeather(false);pollAirQuality(false);maybeAutoCheckUpdate();
         }
         ui.postDelayed(this,1000);
     }};
@@ -156,6 +163,10 @@ public final class MainActivity extends Activity {
         confirmAllShortcuts=prefs.getBoolean("confirmAllShortcuts",false);
         startOnBoot=prefs.getBoolean("startOnBoot",false);connectionPaused=prefs.getBoolean("connectionPaused",false);
         followAutomation=prefs.getBoolean("followAutomation",true);aiAlertsEnabled=prefs.getBoolean("aiAlertsEnabled",true);
+        autoCheckUpdates=prefs.getBoolean("autoCheckUpdates",true);
+        lastUpdateCheckWall=prefs.getLong("lastUpdateCheckWall",0);
+        ignoredUpdateVersion=prefs.getString("ignoredUpdateVersion","");
+        remindedUpdateVersion=prefs.getString("remindedUpdateVersion","");
         if(creds!=null){
             PanelCache.Entry cached=PanelCache.load(prefs,creds.pin);
             if(cached!=null){config=cached.config;desktopLayout=PanelLayout.parse(config);cachedAt=cached.savedAt;syncWeatherCache();syncAirQualityCache();}
@@ -165,6 +176,10 @@ public final class MainActivity extends Activity {
         deskTools.restoreAll(prefs.getString("deskToolsState",null),todayKey());
         page=client==null?3:4;lastTouchAt=lastPageAt=SystemClock.elapsedRealtime();
         if(getIntent()!=null&&getIntent().getBooleanExtra("openAi",false))selectAiPage();
+        if(getIntent()!=null&&getIntent().getBooleanExtra("openUpdate",false)){
+            getIntent().removeExtra("openUpdate");
+            ui.postDelayed(new Runnable(){public void run(){if(!destroyed)checkForUpdates(true);}},400);
+        }
         setRequestedOrientation(PanelOrientation.request(orientationMode));
         applyDisplay();build();
     }
@@ -201,7 +216,8 @@ public final class MainActivity extends Activity {
         toast(paused?"已暂停连接，保留本地布局":"正在重新连接");
         if(!paused){refreshNetwork(true);poll(true);}
     }
-    @Override protected void onDestroy(){destroyed=true;cancelPower();comboCancel=true;dismissActiveDialog();ui.removeCallbacksAndMessages(null);worker.shutdownNow();imageWorker.shutdownNow();weatherWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;cancelPower();comboCancel=true;dismissActiveDialog();ui.removeCallbacksAndMessages(null);worker.shutdownNow();imageWorker.shutdownNow();weatherWorker.shutdownNow();updateWorker.shutdownNow();super.onDestroy();}
+    boolean isDestroyedSafe(){return destroyed;}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);cancelPower();comboCancel=true;dismissActiveDialog();touching=false;wakingTouch=false;volumeGesture=false;if(aodActive)enterAod();else build();}
     String orientationLabel(){return PanelOrientation.label(orientationMode);}
     void showOrientationPicker(){
@@ -351,7 +367,15 @@ public final class MainActivity extends Activity {
         if(desktopLayout==null)return;for(PanelLayout.Page p:desktopLayout.pages)for(PanelLayout.Widget w:p.widgets)
             if(w.type.equals("quotas")||w.type.equals("sessions")||w.type.equals("codexbar")){desktopPage=p.id;page=4;return;}
     }
-    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(intent!=null&&intent.getBooleanExtra("openAi",false)){selectAiPage();if(desktopLayout!=null)intent.removeExtra("openAi");renderPage(false);}}
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);
+        if(intent!=null&&intent.getBooleanExtra("openAi",false)){selectAiPage();if(desktopLayout!=null)intent.removeExtra("openAi");renderPage(false);}
+        if(intent!=null&&intent.getBooleanExtra("openUpdate",false)){
+            intent.removeExtra("openUpdate");
+            if(hasAvailableUpdate())PanelUpdateDialog.showUpdateAvailable(this,latestUpdate,true);
+            else checkForUpdates(true);
+        }
+    }
     private String aiSessionName(JSONObject s){return ApiData.str(s,"title",ApiData.str(s,"name",ApiData.str(s,"project","AI 会话")));}
     void showAiDetails(){
         PanelDialogs.showAiDetails(this,work,quota,lastWorkAt,workFetchFailed,lastQuotaAt,quotaFetchFailed);
@@ -883,7 +907,10 @@ public final class MainActivity extends Activity {
             if(i==0)showScenes();else if(i==1)enterAod();else if(i==2)showCombo();else if(i==3)subMenu("AI 工作台",new String[]{"工作台详情","提醒记录","刷新 AI 数据"},new Runnable[]{new Runnable(){public void run(){showAiDetails();}},new Runnable(){public void run(){showAiHistory();}},new Runnable(){public void run(){dashboardRefreshAi();}}});
             else if(i==4)subMenu("电脑控制",new String[]{"启动电脑应用","电脑音频控制"},new Runnable[]{new Runnable(){public void run(){loadApps();}},new Runnable(){public void run(){showAudioMixer();}}});
             else if(i==5)subMenu("监控与提醒",new String[]{"监控与操作记录","硬件异常提醒"},new Runnable[]{new Runnable(){public void run(){showMonitorHistory();}},new Runnable(){public void run(){showHardwareAlerts();}}});
-            else if(i==6)subMenu("连接与维护",new String[]{"连接与手机诊断","刷新布局和数据",connectionPaused?"恢复连接":"暂停连接","无线维护（更新 / 电源）"},new Runnable[]{new Runnable(){public void run(){showDiagnostics();}},new Runnable(){public void run(){if(connectionPaused){toast("请先恢复连接");return;}lastConf=lastMedia=lastBatteries=lastAppsPoll=0;aiRefreshPending=true;poll(true);pollWeather(true);pollAirQuality(true);toast("正在刷新布局和数据");}},new Runnable(){public void run(){setConnectionPaused(!connectionPaused);}},new Runnable(){public void run(){openMaintenance();}}});
+            else if(i==6){
+                String updLabel=hasAvailableUpdate()?"检查在线更新（发现 v"+latestUpdate.version+"）":"检查在线更新（GitHub）";
+                subMenu("连接与维护",new String[]{"连接与手机诊断","刷新布局和数据",updLabel,connectionPaused?"恢复连接":"暂停连接","无线维护（更新 / 电源）"},new Runnable[]{new Runnable(){public void run(){showDiagnostics();}},new Runnable(){public void run(){if(connectionPaused){toast("请先恢复连接");return;}lastConf=lastMedia=lastBatteries=lastAppsPoll=0;aiRefreshPending=true;poll(true);pollWeather(true);pollAirQuality(true);toast("正在刷新布局和数据");}},new Runnable(){public void run(){checkForUpdates(true);}},new Runnable(){public void run(){setConnectionPaused(!connectionPaused);}},new Runnable(){public void run(){openMaintenance();}}});
+            }
             else select(3);
         }}).setNegativeButton("返回仪表盘",null).create());
     }
@@ -892,6 +919,77 @@ public final class MainActivity extends Activity {
     }
     void openMaintenance(){
         try{Intent i=getPackageManager().getLaunchIntentForPackage("cn.duhang.wifiupdate");if(i==null){toast("请先安装无线维护工具");return;}startActivity(i);}catch(Exception e){toast("无线维护工具不可用");}
+    }
+    boolean hasAvailableUpdate(){return latestUpdate!=null&&PanelUpdater.isNewer(APP_VERSION,latestUpdate.version);}
+    void ignoreUpdateVersion(String version){
+        ignoredUpdateVersion=PanelUpdater.normalizeVersion(version);
+        if(prefs!=null)prefs.edit().putString("ignoredUpdateVersion",ignoredUpdateVersion).apply();
+        toast("已忽略 v"+ignoredUpdateVersion+" 自动提醒");
+    }
+    private void maybeAutoCheckUpdate(){
+        if(!autoCheckUpdates||updateBusy||connectionPaused||!networkAvailable||destroyed||!visible)return;
+        if(SystemClock.elapsedRealtime()-appStarted<8000L)return;
+        long nowWall=System.currentTimeMillis();
+        if(!PanelUpdater.shouldAutoCheck(autoCheckUpdates,nowWall,lastUpdateCheckWall,lastUpdateFailWall))return;
+        checkForUpdates(false);
+    }
+    void checkForUpdates(final boolean manual){
+        if(updateBusy){if(manual)toast("正在检查更新，请稍候…");return;}
+        if(!networkAvailable||connectionPaused){if(manual)toast("网络不可用或已暂停联网");return;}
+        updateBusy=true;
+        if(manual)toast("正在从 GitHub 检查更新…");
+        final int gen=generation;
+        updateWorker.execute(new Runnable(){public void run(){
+            PanelUpdater.ReleaseInfo info=null;String err=null;
+            try{info=UpdateClient.fetchLatest(APP_VERSION);}
+            catch(Exception e){err=e.getMessage()==null?"无法连接 GitHub":e.getMessage();}
+            final PanelUpdater.ReleaseInfo res=info;final String fail=err;
+            ui.post(new Runnable(){public void run(){
+                updateBusy=false;
+                if(destroyed)return;
+                long nowWall=System.currentTimeMillis();
+                if(res==null){
+                    lastUpdateFailWall=nowWall;
+                    if(manual)alert("检查更新失败",fail+"\n\n仓库：https://github.com/"+PanelUpdater.REPO+"/releases");
+                    return;
+                }
+                lastUpdateCheckWall=nowWall;lastUpdateFailWall=0;
+                if(prefs!=null)prefs.edit().putLong("lastUpdateCheckWall",nowWall).apply();
+                latestUpdate=res;
+                boolean newer=PanelUpdater.isNewer(APP_VERSION,res.version);
+                if(manual){
+                    if(newer)PanelUpdateDialog.showUpdateAvailable(MainActivity.this,res,true);
+                    else toast("当前已是最新版本 v"+APP_VERSION);
+                    return;
+                }
+                if(newer&&PanelUpdater.shouldRemind(APP_VERSION,res,ignoredUpdateVersion,remindedUpdateVersion)){
+                    remindedUpdateVersion=res.version;
+                    if(prefs!=null)prefs.edit().putString("remindedUpdateVersion",remindedUpdateVersion).apply();
+                    publishUpdateNotification(res);
+                    if(visible&&!aodActive&&activeDialog==null&&gen==generation){
+                        PanelUpdateDialog.showUpdateAvailable(MainActivity.this,res,false);
+                    }
+                }
+            }});
+        }});
+    }
+    private void publishUpdateNotification(PanelUpdater.ReleaseInfo info){
+        String title="PhoneBox Lite 发现新版本 v"+info.version;
+        String body="当前 v"+APP_VERSION+"，点按查看更新内容并在线升级。";
+        toast(title);
+        try{
+            NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            Intent intent=new Intent(this,MainActivity.class);
+            intent.putExtra("openUpdate",true);
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent open=PendingIntent.getActivity(this,23000,intent,CompatHelper.pendingIntentFlags(PendingIntent.FLAG_UPDATE_CURRENT));
+            boolean vibrate=desktopLayout==null||desktopLayout.vibrate;
+            Notification.Builder b=CompatHelper.newNotificationBuilder(this,CompatHelper.CH_UPDATE,false,vibrate)
+                .setSmallIcon(getApplicationInfo().icon)
+                .setContentTitle(title).setContentText(body).setContentIntent(open).setAutoCancel(true).setWhen(System.currentTimeMillis());
+            if(Build.VERSION.SDK_INT<26&&vibrate)b.setDefaults(Notification.DEFAULT_VIBRATE);
+            if(nm!=null)nm.notify(updateNotificationId,b.build());
+        }catch(Exception ignored){}
     }
     private PanelLayout.Page scenePage(String kind){
         if(desktopLayout==null||desktopLayout.pages.isEmpty())return null;
@@ -1359,6 +1457,6 @@ public final class MainActivity extends Activity {
         if(e instanceof java.net.SocketTimeoutException)return "连接超时，请检查 Wi-Fi、电脑端服务和防火墙。";
         return "连接或数据读取失败，请检查电脑地址和 PhoneBox 服务。";
     }
-    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+    void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     private void alert(String title,String message){if(!isFinishing()&&!destroyed)showTracked(new AlertDialog.Builder(this).setTitle(title).setMessage(message==null?"操作失败":message).setPositiveButton("确定",null).create());}
 }

@@ -71,7 +71,12 @@ final class PanelSettingsBuilder {
         maintenance.addView(act.text("正常约2秒采样，自动调暗时约5秒；AI提醒仍持续检查。未显示的媒体组件不再额外轮询。",11,MainActivity.MUTED,false));
         act.addButton(maintenance,act.btn("连接与手机诊断",MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){act.showDiagnostics();}}));
 
-        LinearLayout maintenance2=act.panel(body,"本机维护");
+        LinearLayout maintenance2=act.panel(body,"在线更新 · 本机维护");
+        Switch autoUpd=new Switch(act);autoUpd.setText("自动检查 GitHub 更新并提醒");autoUpd.setTextColor(MainActivity.FG);autoUpd.setChecked(act.autoCheckUpdates);maintenance2.addView(autoUpd);
+        autoUpd.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){act.autoCheckUpdates=checked;act.prefs.edit().putBoolean("autoCheckUpdates",checked).apply();}});
+        String updBtn=act.hasAvailableUpdate()?"发现新版本 v"+act.latestUpdate.version+"（点击更新）":"立即检查在线更新（GitHub）";
+        act.addButton(maintenance2,act.btn(updBtn,act.hasAvailableUpdate()?MainActivity.TEAL:MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){act.checkForUpdates(true);}}));
+        maintenance2.addView(act.text("更新源：github.com/"+PanelUpdater.REPO+"（HTTPS + SHA-256 校验，覆盖安装保留配对）。",11,MainActivity.MUTED,false));
         act.addButton(maintenance2,act.btn("无线维护（更新 / 电源）",MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){act.openMaintenance();}}));
 
         LinearLayout about=act.panel(body,"PhoneBox Lite "+MainActivity.APP_VERSION);

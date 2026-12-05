@@ -18,6 +18,7 @@
   - **股票行情**：`stocks`（支持价格列表与 `行×列` 分时图网格、红涨绿跌/绿涨红跌、A股/港股全天时间轴与昨收 0% 虚线基准）。
   - **效率工具与电脑快控**：`pomodoro`、`focushistory`（7 天专注柱状图）、`countdown`、`timer`、`stopwatch`、`counter`、`checklist`、`note` / `label` / `text`、`shortcuts`、`button`、`apps`、`pagebuttons`、`audio-outputs`、`audio-inputs`、`power-plans`、`brightness`（DDC/CI 亮度步进）、`desktops`（虚拟桌面）、`system-keys`（锁屏/熄屏，二次确认）、`power-controls`（睡眠/重启/关机，租约+二次确认），以及场景固定与最多 5 步组合快捷指令。
 - **安全边界清晰**：一次性二维码/链接配对，TLS 1.2 + X.509 证书 SHA-256 指纹强绑定，Bearer Token 私有存储，离线/忙碌禁用控制，高风险操作弹窗确认，`POST` 指令绝不自动重放。
+- **GitHub 在线更新与自动提醒（v2.4.0）**：内置官方现代根证书（Sectigo E46 / USERTrust / DigiCert G2 / ISRG X1/X2）组合系统信任库，Android 5.0–15 均可安全直连 GitHub Releases 自动检测新版本、弹窗与系统通知提醒、带进度条下载、SHA-256 完整校验并一键拉起覆盖安装。
 
 ## 兼容性矩阵
 
@@ -37,7 +38,7 @@
 ## 构建与测试
 
 ```powershell
-# 运行全部 22 组自动化单元测试（979 项断言）
+# 运行全部 23 组自动化单元测试（1,025 项断言）
 .\test-windows.ps1 -ToolchainRoot <工具链目录>
 
 # 构建并校验签名 APK（Windows）

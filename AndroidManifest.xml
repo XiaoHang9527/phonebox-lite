@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
- package="cn.duhang.phoneboxlite" android:versionCode="23" android:versionName="2.3.3">
+ package="cn.duhang.phoneboxlite" android:versionCode="24" android:versionName="2.4.0">
  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="26"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -9,6 +9,7 @@
  <uses-permission android:name="android.permission.VIBRATE"/>
  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
  <uses-feature android:name="android.hardware.camera" android:required="false"/>
  <application android:label="PhoneBox Lite" android:icon="@drawable/ic_app"
     android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
@@ -20,5 +21,7 @@
    <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
   </receiver>
   <activity android:name=".ScanActivity" android:exported="false" android:screenOrientation="portrait"/>
+  <provider android:name=".UpdateFileProvider" android:authorities="cn.duhang.phoneboxlite.updateprovider"
+      android:exported="false" android:grantUriPermissions="true"/>
  </application>
 </manifest>
