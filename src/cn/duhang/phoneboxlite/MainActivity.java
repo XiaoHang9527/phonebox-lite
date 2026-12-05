@@ -1084,7 +1084,7 @@ public final class MainActivity extends Activity {
         maintenance.addView(text("正常约2秒采样，自动调暗时约5秒；AI提醒仍持续检查。未显示的媒体组件不再额外轮询。",11,MUTED,false));
         addButton(maintenance,btn("连接与手机诊断",BOX,new View.OnClickListener(){public void onClick(View v){showDiagnostics();}}));
         LinearLayout maintenance2=panel(body,"本机维护");addButton(maintenance2,btn("无线维护（更新 / 电源）",BOX,new View.OnClickListener(){public void onClick(View v){openMaintenance();}}));
-        LinearLayout about=panel(body,"PhoneBox Lite 2.2.0");
+        LinearLayout about=panel(body,"PhoneBox Lite 2.2.1");
         about.addView(text("独立原生 Android 5.0+ 客户端 · 不使用 WebView · 不需要 Root。数据来自 PhoneBox Agent 0.10.10；本地 HTTPS + SHA-256 证书指纹验证。仅支持局域网/Tailscale IPv4。不是官方完整 Widget 编辑器。",12,MUTED,false));
         Switch confirm=new Switch(this);confirm.setText("所有快捷指令执行前确认");confirm.setTextColor(FG);confirm.setChecked(confirmAllShortcuts);about.addView(confirm);
         confirm.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){

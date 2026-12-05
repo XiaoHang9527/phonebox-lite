@@ -1238,9 +1238,9 @@ final class DesktopPanel extends ViewGroup {
                     mediaLine(st,Math.max(contentW*.5f,contentW-sw),9,10,0xfff59e0b,false,contentW*.5f);
                 }
                 float top=21, avail=Math.max(12,contentH-top);
-                int maxRows=Math.max(2,Math.min(snap.quotes.size(),(int)(avail/22f)));
+                int maxRows=PanelStocks.visibleRows(snap.quotes.size(),avail);
                 float rowH=avail/Math.max(1,maxRows);
-                for(int i=0;i<maxRows;i++){
+                for(int i=0;i<maxRows&&i<snap.quotes.size();i++){
                     PanelStocks.Quote q=snap.quotes.get(i);
                     float cy=top+(i+.5f)*rowH;
                     float f=Math.min(13.5f,rowH*.48f);

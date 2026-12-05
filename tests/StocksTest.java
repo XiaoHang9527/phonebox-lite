@@ -53,8 +53,13 @@ public final class StocksTest {
         float usMid=PanelStocks.xFraction("AAPL","10:00",1,3);
         check(Math.abs(usMid-0.5f)<0.001f,"other market index fallback");
 
-        // Code validation
+        // Code validation & visibleRows boundary safety (regression for single-quote list crash)
         check(PanelStocks.validCode("sh000001")&&PanelStocks.validCode("^GSPC")&&!PanelStocks.validCode("bad&x=1"),"code validation");
+        check(PanelStocks.visibleRows(0,120f)==0,"0 quotes -> 0 rows");
+        check(PanelStocks.visibleRows(1,120f)==1,"1 quote -> never exceeds list size 1");
+        check(PanelStocks.visibleRows(1,15f)==1,"1 quote on tiny card -> 1 row");
+        check(PanelStocks.visibleRows(10,15f)==1,"many quotes on tiny card -> 1 row");
+        check(PanelStocks.visibleRows(10,90f)==4,"10 quotes in 90px -> 4 rows");
 
         System.out.println("StocksTest: "+passed+" assertions passed");
     }

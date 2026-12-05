@@ -147,4 +147,10 @@ final class PanelStocks {
     static boolean validCode(String code){
         return code!=null&&!code.isEmpty()&&code.length()<=32&&code.matches("[A-Za-z0-9._^=-]+");
     }
+
+    static int visibleRows(int quoteCount,float availHeight){
+        if(quoteCount<=0)return 0;
+        int fit=Math.max(1,(int)(availHeight/22f));
+        return Math.min(quoteCount,fit);
+    }
 }
