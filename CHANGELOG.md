@@ -1,0 +1,66 @@
+# Changelog
+
+All notable changes to PhoneBox Lite are documented in this file.
+
+## [2.2.0] - 2026-12-05
+### Added
+- **Native Stocks widget (`stocks`)**: Supports both price list mode and intraday `rows × cols` chart grid, `red-up` / `green-up` palettes, A-share/HK full-day time axis, dashed previous-close baseline, and tap-to-refresh.
+- **10 new native widgets**: `air` / `airquality` (Open-Meteo European AQI, PM2.5/PM10/O₃/NO₂), `focushistory` (7-day Pomodoro focus bar chart), `countdown`, `timer`, `stopwatch`, `counter`, `checklist`, `batteries`, `apps`, and `media-modes` (shuffle/repeat).
+- **Pure-black AOD night clock** (`AodClockView`) accessible from the dashboard menu with live date, optional weather line, 2-minute anti-burn-in pixel shift, and single-tap exit.
+- **Album art ambient tint (`artTint`)** and **anti-burn-in `pixelShift`** respecting desktop display settings.
+- Clean open-source repository structure with bilingual docs, `SECURITY.md`, `LICENSE`, and GitHub Actions CI workflow.
+
+### Changed & Refactored
+- **Selective 1 Hz redraw gating** (`PanelDisplayGuard.needsSecondTick`) and data-revision tracking so static/poll-only widgets skip unnecessary per-second redraws; eliminated per-frame `SimpleDateFormat`/`Date` allocations in `DesktopPanel`.
+- Removed legacy V1.0 unreachable view code (`MetricCard.java` and unused multi-tab fields/methods in `MainActivity`).
+- Extracted `UiKit.java`, `PanelDialogs.java`, and `WeatherIcons.java` to reduce `MainActivity` and `DesktopPanel` complexity.
+- Expanded automated test suite to 17 test classes (790 assertions).
+
+## [2.1.0] - 2026-12-05
+### Added
+- **Native Weather engine & widgets**: `weather` (with optional humidity), `forecast` (adaptive 7-day daily and hourly layouts), and `clock` integrated weather row, rendered with crisp Canvas vector icons.
+- Bundled official ISRG Root X1/X2 alongside system trust store in `WeatherClient` for full TLS 1.2 verification to Open-Meteo on Android 5.0/5.1, with privacy guard and optional Agent `/api/proxy` fallback.
+- **Live media progress interpolation & seek** (`PanelMediaProgress`): 1s extrapolation using `ageMs`/`playbackRate`, jitter smoothing, tap/drag scrubbing (`POST /api/media/seek`), `LIVE` radio badge, and standalone `media-seek` widget.
+- **Native Pomodoro timer** (`pomodoro`) with ring progress, Start/Pause/Reset/Skip controls, persistence, and completion alerts; improved multi-line `note` rendering.
+
+## [2.0.3] - 2026-12-05
+- Replaced media card volume slider with step `−` / `%` / `+` buttons (5% per step) for better touch ergonomics on older screens.
+
+## [2.0.2] - 2026-12-05
+- Fixed multi-alias JPEG MIME headers from Windows Agent, two-line long track titles, and real album art loading.
+
+## [2.0.1] - 2026-12-05
+- Refined home clock, media, and stat card visual hierarchy and typography.
+
+## [2.0.0] - 2026-12-05
+- Added scene switcher, scene pinning, up to 5-step sequential combo macros, and maintenance menu integration.
+
+## [1.9.0] - 2026-12-04
+- Added network/phone diagnostics dialog, AI data freshness badges, and low-frequency dimmed eco polling mode.
+
+## [1.8.0] - 2026-12-04
+- Added 24-hour local per-minute hardware monitor archive (1440 buckets) and configurable sustained-threshold hardware alerts.
+
+## [1.7.0] - 2026-12-04
+- Added native audio mixer/volume widgets, 15-minute live hardware history curves, and command execution log.
+
+## [1.6.0] - 2026-12-04
+- Added AI Workbench session details modal, tiered low-quota alerts (≤20%, ≤10%, 0%), and task transition notifications.
+
+## [1.5.0] - 2026-12-04
+- Added offline layout cache, automatic reconnect, page rotation, idle return, night dimming, and optional boot launch.
+
+## [1.4.0] - 2026-12-04
+- Added shortcut icons, wallpapers, navigation styles, and additional native widgets (`analog`, `calendar`, `worldclock`, `battery`, `gpu`, `progress`, `meters`, `github`, `processes`).
+
+## [1.3.0] - 2026-12-04
+- Enabled in-page direct shortcut, media, and AI refresh execution and unified dashboard navigation.
+
+## [1.2.0] - 2026-12-04
+- Added full-screen responsive scaling, themes/appearance styles, and native `quotas` / `sessions` widgets.
+
+## [1.1.0] - 2026-12-04
+- Synced desktop `Pages` configuration with landscape/portrait grids and core native widgets.
+
+## [1.0.0] - 2026-12-04
+- Initial native Android 5.0+ client with LAN Wi-Fi QR pairing, TLS 1.2 SHA-256 pinning, hardware monitoring, AI quota view, and basic media/shortcut controls.

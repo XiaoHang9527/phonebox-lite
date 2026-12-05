@@ -1,0 +1,28 @@
+# Private signing keys & credentials (NEVER commit!)
+signing/
+*.p12
+*.jks
+*.keystore
+*.pfx
+password.txt
+
+# Build outputs & archives
+dist/
+build/
+out/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.zip
+
+# Logs, caches, and local test artifacts
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.iml
