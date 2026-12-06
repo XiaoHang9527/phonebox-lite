@@ -40,7 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    static final String APP_VERSION="2.4.0";
+    static final String APP_VERSION="2.5.0";
     private static final int REQ_NOTIF=2102;
     static final int BG=0xff0d1925,CARD=0xff172b3b,BOX=0xff253f50,FG=0xffeff7fc,
         MUTED=0xffa9bfce,TEAL=0xff50e3c2,BLUE=0xff78b6ff,YELLOW=0xffffc278,RED=0xffff9d8d;
@@ -50,6 +50,7 @@ public final class MainActivity extends Activity {
     final ExecutorService imageWorker=Executors.newSingleThreadExecutor();
     final ExecutorService weatherWorker=Executors.newSingleThreadExecutor();
     final ExecutorService updateWorker=Executors.newSingleThreadExecutor();
+    final ExecutorService discoveryWorker=Executors.newSingleThreadExecutor();
     private PanelAssets panelAssets=new PanelAssets();private boolean imageBusy;
     private final PanelMediaProgress mediaProgress=new PanelMediaProgress();
     private final PanelPomodoro pomodoro=new PanelPomodoro();
@@ -79,6 +80,11 @@ public final class MainActivity extends Activity {
     private long lastUpdateCheckWall=0,lastUpdateFailWall=0;
     private String ignoredUpdateVersion="",remindedUpdateVersion="";
     PanelUpdater.ReleaseInfo latestUpdate;
+    boolean autoLanDiscovery=true;
+    private boolean lanScanBusy=false;
+    private String lastScannedPrefix="";
+    private long lastLanScanElapsed=0;
+    private PanelLanDiscovery.CancelFlag lanScanCancel;
     private final SimpleDateFormat fmtDay=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
     private final SimpleDateFormat fmtHM=new SimpleDateFormat("HH:mm",Locale.US);
     private final SimpleDateFormat fmtHMS=new SimpleDateFormat("HH:mm:ss",Locale.US);
@@ -164,6 +170,7 @@ public final class MainActivity extends Activity {
         startOnBoot=prefs.getBoolean("startOnBoot",false);connectionPaused=prefs.getBoolean("connectionPaused",false);
         followAutomation=prefs.getBoolean("followAutomation",true);aiAlertsEnabled=prefs.getBoolean("aiAlertsEnabled",true);
         autoCheckUpdates=prefs.getBoolean("autoCheckUpdates",true);
+        autoLanDiscovery=prefs.getBoolean("autoLanDiscovery",true);
         lastUpdateCheckWall=prefs.getLong("lastUpdateCheckWall",0);
         ignoredUpdateVersion=prefs.getString("ignoredUpdateVersion","");
         remindedUpdateVersion=prefs.getString("remindedUpdateVersion","");
@@ -216,7 +223,7 @@ public final class MainActivity extends Activity {
         toast(paused?"已暂停连接，保留本地布局":"正在重新连接");
         if(!paused){refreshNetwork(true);poll(true);}
     }
-    @Override protected void onDestroy(){destroyed=true;cancelPower();comboCancel=true;dismissActiveDialog();ui.removeCallbacksAndMessages(null);worker.shutdownNow();imageWorker.shutdownNow();weatherWorker.shutdownNow();updateWorker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;cancelPower();comboCancel=true;cancelLanDiscovery();dismissActiveDialog();ui.removeCallbacksAndMessages(null);worker.shutdownNow();imageWorker.shutdownNow();weatherWorker.shutdownNow();updateWorker.shutdownNow();discoveryWorker.shutdownNow();super.onDestroy();}
     boolean isDestroyedSafe(){return destroyed;}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);cancelPower();comboCancel=true;dismissActiveDialog();touching=false;wakingTouch=false;volumeGesture=false;if(aodActive)enterAod();else build();}
     String orientationLabel(){return PanelOrientation.label(orientationMode);}
@@ -909,7 +916,7 @@ public final class MainActivity extends Activity {
             else if(i==5)subMenu("监控与提醒",new String[]{"监控与操作记录","硬件异常提醒"},new Runnable[]{new Runnable(){public void run(){showMonitorHistory();}},new Runnable(){public void run(){showHardwareAlerts();}}});
             else if(i==6){
                 String updLabel=hasAvailableUpdate()?"检查在线更新（发现 v"+latestUpdate.version+"）":"检查在线更新（GitHub）";
-                subMenu("连接与维护",new String[]{"连接与手机诊断","刷新布局和数据",updLabel,connectionPaused?"恢复连接":"暂停连接","无线维护（更新 / 电源）"},new Runnable[]{new Runnable(){public void run(){showDiagnostics();}},new Runnable(){public void run(){if(connectionPaused){toast("请先恢复连接");return;}lastConf=lastMedia=lastBatteries=lastAppsPoll=0;aiRefreshPending=true;poll(true);pollWeather(true);pollAirQuality(true);toast("正在刷新布局和数据");}},new Runnable(){public void run(){checkForUpdates(true);}},new Runnable(){public void run(){setConnectionPaused(!connectionPaused);}},new Runnable(){public void run(){openMaintenance();}}});
+                subMenu("连接与维护",new String[]{"连接与手机诊断","自动查找局域网电脑","刷新布局和数据",updLabel,connectionPaused?"恢复连接":"暂停连接","无线维护（更新 / 电源）"},new Runnable[]{new Runnable(){public void run(){showDiagnostics();}},new Runnable(){public void run(){startLanDiscovery(true);}},new Runnable(){public void run(){if(connectionPaused){toast("请先恢复连接");return;}lastConf=lastMedia=lastBatteries=lastAppsPoll=0;aiRefreshPending=true;poll(true);pollWeather(true);pollAirQuality(true);toast("正在刷新布局和数据");}},new Runnable(){public void run(){checkForUpdates(true);}},new Runnable(){public void run(){setConnectionPaused(!connectionPaused);}},new Runnable(){public void run(){openMaintenance();}}});
             }
             else select(3);
         }}).setNegativeButton("返回仪表盘",null).create());
@@ -1314,18 +1321,134 @@ public final class MainActivity extends Activity {
     void address(){
         if(creds==null||pairBusy)return;LinearLayout v=column();v.setPadding(dp(14),0,dp(14),0);
         final EditText ip=new EditText(this),port=new EditText(this);ip.setSingleLine(true);ip.setText(creds.hosts.get(0));ip.setHint("192.168.x.x");port.setInputType(InputType.TYPE_CLASS_NUMBER);port.setText(String.valueOf(creds.port));v.addView(ip);v.addView(port);
-        showTracked(new AlertDialog.Builder(this).setTitle("电脑新地址").setMessage("必须是同一台电脑；仍验证原来的 SHA-256 证书指纹。")
-          .setView(v).setNegativeButton("取消",null).setPositiveButton("验证并更新",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){
+        showTracked(new AlertDialog.Builder(this).setTitle("添加 / 更新电脑地址").setMessage("必须是同一台电脑；仍验证原来的 SHA-256 证书指纹，并保留家/公司历史地址以便换网自动切换。")
+          .setView(v).setNegativeButton("取消",null).setPositiveButton("验证并保存",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){
             String host=ip.getText().toString().trim();int p;try{p=Integer.parseInt(port.getText().toString());}catch(Exception e){p=0;}
-            if(!PairLink.local(host)||p<1||p>65535){alert("无效地址","请输入局域网 IPv4 地址及有效端口。");return;}testAddress(creds.address(host,p));
+            if(!PairLink.local(host)||p<1||p>65535){alert("无效地址","请输入局域网 IPv4 地址及有效端口。");return;}testAddress(creds.withHost(host,p));
           }}).create());
+    }
+    void manageSavedHosts(){
+        if(creds==null||creds.hosts.isEmpty()){toast("尚未配对电脑");return;}
+        final List<String> list=new ArrayList<String>(creds.hosts);
+        String[] items=new String[list.size()];
+        for(int i=0;i<list.size();i++)items[i]=list.get(i)+":"+creds.port+(i==0?"（优先）":"");
+        showTracked(new AlertDialog.Builder(this).setTitle("已记住的电脑地址（最多 8 个）")
+            .setItems(items,new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int which){
+                if(which<0||which>=list.size())return;
+                final String target=list.get(which);
+                AlertDialog.Builder b=new AlertDialog.Builder(MainActivity.this).setTitle(target+":"+creds.port)
+                    .setPositiveButton("设为优先并重连",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d2,int w2){
+                        adoptSavedCredentials(creds.promoteHost(target),true);
+                    }})
+                    .setNegativeButton("关闭",null);
+                if(creds.hosts.size()>1){
+                    b.setNeutralButton("移除此地址",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d2,int w2){
+                        adoptSavedCredentials(creds.removeHost(target),false);
+                        toast("已移除 "+target);
+                    }});
+                }
+                showTracked(b.create());
+            }}).setNegativeButton("关闭",null).create());
     }
     private void testAddress(final AgentClient.Credentials c){
         if(pairBusy)return;pairBusy=true;header();final int gen=generation;
         worker.execute(new Runnable(){public void run(){
             String failure=null;try{AgentClient a=new AgentClient(c,deviceId,model);a.get("/api/state");}catch(Exception e){failure=error(e);}
             final String err=failure;ui.post(new Runnable(){public void run(){if(destroyed||gen!=generation)return;pairBusy=false;
-                if(err==null)save(c);else{header();alert("未更新地址",err);}}});
+                if(err==null)adoptSavedCredentials(c,true);else{header();alert("未更新地址",err);}}});
+        }});
+    }
+    private void adoptSavedCredentials(AgentClient.Credentials updated,boolean reconnect){
+        if(updated==null)return;
+        try{
+            AgentClient fresh=new AgentClient(updated,deviceId,model);
+            prefs.edit().putString("pair",updated.json().toString()).apply();
+            creds=updated;client=fresh;
+            if(reconnect){
+                failures=0;lastState=0;error="";
+                header();if(page==3)renderPage(true);
+                poll(true);
+                toast("已切换至 "+updated.hosts.get(0)+":"+updated.port);
+            }else{
+                header();if(page==3)renderPage(true);
+            }
+        }catch(Exception e){alert("保存地址失败","无法应用新的地址配置。");}
+    }
+    private void promoteActiveHostIfNeeded(){
+        if(creds==null||client==null||creds.hosts.size()<=1)return;
+        String active=client.host();
+        if(active.equals(creds.hosts.get(0)))return;
+        try{
+            AgentClient.Credentials promoted=creds.promoteHost(active);
+            creds=promoted;
+            prefs.edit().putString("pair",promoted.json().toString()).apply();
+        }catch(Exception ignored){}
+    }
+    private void cancelLanDiscovery(){
+        PanelLanDiscovery.CancelFlag f=lanScanCancel;
+        if(f!=null)f.cancelled=true;
+    }
+    private void maybeAutoDiscoverLan(){
+        if(creds==null||lanScanBusy||pairBusy||connectionPaused||!visible||destroyed)return;
+        String selfIp=PanelLanDiscovery.localWifiIpv4(this);
+        String prefix=PanelLanDiscovery.subnetPrefix(selfIp);
+        long now=SystemClock.elapsedRealtime();
+        boolean onWifi=networkKind.startsWith("1:");
+        if(!PanelLanDiscovery.shouldAutoScan(autoLanDiscovery,online,networkAvailable,onWifi,failures,prefix,lastScannedPrefix,now,lastLanScanElapsed))return;
+        startLanDiscovery(false);
+    }
+    void startLanDiscovery(final boolean manual){
+        if(creds==null){if(manual)toast("请先完成一次配对");return;}
+        if(lanScanBusy){if(manual)toast("正在当前局域网查找电脑，请稍候…");return;}
+        if(!networkAvailable||connectionPaused){if(manual)toast("网络不可用或已暂停联网");return;}
+        final String selfIp=PanelLanDiscovery.localWifiIpv4(this);
+        final String prefix=PanelLanDiscovery.subnetPrefix(selfIp);
+        if(prefix.isEmpty()){if(manual)alert("无法自动查找","未获取到有效的局域网 IPv4 地址，请确认手机已连接 Wi-Fi。");return;}
+        final AgentClient.Credentials snapCreds=creds;
+        final int gen=generation;
+        final PanelLanDiscovery.CancelFlag cancel=new PanelLanDiscovery.CancelFlag();
+        lanScanCancel=cancel;lanScanBusy=true;
+        lastScannedPrefix=prefix;lastLanScanElapsed=SystemClock.elapsedRealtime();
+        AlertDialog progressDlg=null;
+        if(manual){
+            LinearLayout box=column();box.setPadding(dp(18),dp(12),dp(18),dp(8));
+            box.addView(text("正在当前网段 "+prefix+"x（端口 "+snapCreds.port+"）查找已配对电脑…",13,FG,false));
+            gap(box,8);
+            ProgressBar pb=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);pb.setIndeterminate(true);
+            box.addView(pb,new LinearLayout.LayoutParams(-1,-2));
+            gap(box,6);
+            box.addView(text("先通过原 SHA-256 证书指纹验证，匹配后才发送认证令牌。",11,MUTED,false));
+            progressDlg=new AlertDialog.Builder(this).setTitle("自动查找局域网电脑").setView(box).setCancelable(false)
+                .setNegativeButton("取消",new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){cancel.cancelled=true;}}).create();
+            showTracked(progressDlg,new Runnable(){public void run(){cancel.cancelled=true;}});
+        }else{
+            toast("已切换网络，正在 "+prefix+"x 查找电脑…");
+        }
+        final AlertDialog shownDlg=progressDlg;
+        discoveryWorker.execute(new Runnable(){public void run(){
+            String foundIp=null;String fail=null;
+            try{
+                String candidate=PanelLanDiscovery.discoverPinned(selfIp,snapCreds.hosts,manual,snapCreds.port,snapCreds.pin,cancel);
+                if(candidate!=null&&!cancel.cancelled){
+                    AgentClient verify=new AgentClient(snapCreds.withHost(candidate,snapCreds.port),deviceId,model);
+                    verify.get("/api/state");
+                    foundIp=candidate;
+                }
+            }catch(Exception e){fail=error(e);}
+            final String hit=foundIp;final String err=fail;
+            ui.post(new Runnable(){public void run(){
+                lanScanBusy=false;
+                if(destroyed||gen!=generation)return;
+                if(shownDlg!=null&&shownDlg.isShowing())dismissActiveDialog();
+                if(cancel.cancelled){if(manual)toast("已取消查找");return;}
+                if(hit!=null){
+                    AgentClient.Credentials updated=creds.withHost(hit,creds.port);
+                    adoptSavedCredentials(updated,true);
+                    toast("已发现并连接电脑 "+hit+"（指纹验证通过）");
+                }else if(manual){
+                    alert("未找到已配对电脑",err!=null?err:("在 "+prefix+"x 网段（端口 "+snapCreds.port+"）未发现匹配证书指纹的电脑。\n\n请确认电脑已启动 PhoneBox Agent 且与手机在同一局域网（无 AP 隔离）。"));
+                }
+            }});
         }});
     }
     private static final class Poll {
@@ -1417,6 +1540,7 @@ public final class MainActivity extends Activity {
                 diagnostics.add(r.stateWall,r.stateMs,r.state!=null);
                 if(r.state!=null){
                     online=true;failures=0;error="";state=r.state;lastContent=r.stateWall;lastStateAt=r.stateAt;
+                    promoteActiveHostIfNeeded();
                     String reportVersion=ApiData.str(state,"cfgVersion","");if(!reportVersion.isEmpty()&&!reportVersion.equals(ApiData.str(config,"version","")))layoutValidated=false;
                     double[] acquired=new double[PanelTelemetry.KEYS.length];for(int i=0;i<acquired.length;i++)acquired[i]=PanelMetrics.sample(state,PanelTelemetry.KEYS[i]);
                     JSONObject telemetryPc=ApiData.obj(state,"pc");String run=telemetryPc.optString("runId","");
@@ -1444,7 +1568,7 @@ public final class MainActivity extends Activity {
                     observeAi(r.workTried&&r.work!=null,r.aiTried&&r.quota!=null);
                     if(!r.controlError.isEmpty())controlError=r.controlError;else if(r.mediaTried||r.configTried)controlError="";
                     bumpDesktop();
-                }else {boolean changed=online;cancelPower();online=false;layoutValidated=false;aiTracker.gap();telemetry.gap();hardwareAlarm.gap();lastControlAt=0;failures=Math.min(30,failures+1);error=r.stateError;if(changed)bumpDesktop();}
+                }else {boolean changed=online;cancelPower();online=false;layoutValidated=false;aiTracker.gap();telemetry.gap();hardwareAlarm.gap();lastControlAt=0;failures=Math.min(30,failures+1);error=r.stateError;if(changed)bumpDesktop();maybeAutoDiscoverLan();}
                 header();updateDesktop();
                 // Only update settings page on manual render; its controls must not be rebuilt by polling.
             }});

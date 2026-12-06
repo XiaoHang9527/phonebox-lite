@@ -41,6 +41,25 @@ final class AgentClient {
             return new Credentials(PairLink.shortName(o.optString("pc")),pin,port,hs,token);
         }
         Credentials address(String host,int newPort){List<String> hs=new ArrayList<String>();hs.add(host);return new Credentials(pc,pin,newPort,hs,token);}
+        /** Prepends/promotes host while keeping up to 8 previous valid local addresses (e.g. home + office). */
+        Credentials withHost(String host,int newPort){
+            List<String> hs=new ArrayList<String>();
+            if(PairLink.local(host))hs.add(host);
+            for(String h:hosts)if(PairLink.local(h)&&!hs.contains(h)&&hs.size()<8)hs.add(h);
+            if(hs.isEmpty())hs.addAll(hosts);
+            return new Credentials(pc,pin,newPort,hs,token);
+        }
+        Credentials promoteHost(String host){
+            if(host==null||hosts.isEmpty()||host.equals(hosts.get(0)))return this;
+            return withHost(host,port);
+        }
+        Credentials removeHost(String host){
+            if(host==null||hosts.size()<=1)return this;
+            List<String> hs=new ArrayList<String>();
+            for(String h:hosts)if(!h.equals(host))hs.add(h);
+            if(hs.isEmpty())return this;
+            return new Credentials(pc,pin,port,hs,token);
+        }
     }
     static List<String> hosts(JSONArray a){
         List<String> list=new ArrayList<String>();if(a!=null)for(int i=0;i<a.length()&&list.size()<8;i++){

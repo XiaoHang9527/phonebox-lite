@@ -12,14 +12,25 @@ final class PanelSettingsBuilder {
     static void build(final MainActivity act,LinearLayout body){
         LinearLayout pair=act.panel(body,"安全配对 · Wi-Fi");
         pair.addView(act.text(act.creds==null?"未配对。电脑需启用 PhoneBox Wi-Fi 服务。":"已配对："+act.creds.pc+"  /  "+act.creds.hosts.get(0)+":"+act.creds.port,14,MainActivity.FG,true));
-        if(act.creds!=null)pair.addView(act.text("证书指纹："+act.creds.pin.substring(0,4).toUpperCase(Locale.US)+" "+act.creds.pin.substring(4,8).toUpperCase(Locale.US),12,MainActivity.MUTED,false));
+        if(act.creds!=null){
+            pair.addView(act.text("证书指纹："+act.creds.pin.substring(0,4).toUpperCase(Locale.US)+" "+act.creds.pin.substring(4,8).toUpperCase(Locale.US),12,MainActivity.MUTED,false));
+            if(act.creds.hosts.size()>1){
+                StringBuilder hs=new StringBuilder("已记地址（"+act.creds.hosts.size()+" 个）：");
+                for(int i=0;i<act.creds.hosts.size();i++){if(i>0)hs.append("、");hs.append(act.creds.hosts.get(i));}
+                pair.addView(act.text(hs.toString(),11,MainActivity.MUTED,false));
+            }
+        }
         act.settingsConnection=act.text("",12,MainActivity.MUTED,false);pair.addView(act.settingsConnection);act.header();act.gap(pair,5);
         LinearLayout r=act.row();
         Button scan=act.btn("扫描配对二维码",MainActivity.TEAL,new View.OnClickListener(){public void onClick(View v){if(!act.pairBusy)act.startActivityForResult(new Intent(act,ScanActivity.class),MainActivity.SCAN);}});
         Button paste=act.btn("手动粘贴配对链接",MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){act.paste();}});
         act.weighted(r,scan,45,6);act.weighted(r,paste,45,0);pair.addView(r);
         if(act.creds!=null){
-            act.addButton(pair,act.btn("更新电脑 IP / 端口（保留证书）",MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){act.address();}}));
+            act.addButton(pair,act.btn("自动查找局域网电脑（换网免重配）",MainActivity.TEAL,new View.OnClickListener(){public void onClick(View v){act.startLanDiscovery(true);}}));
+            Switch autoLan=new Switch(act);autoLan.setText("切换局域网后自动查找已配对电脑");autoLan.setTextColor(MainActivity.FG);autoLan.setChecked(act.autoLanDiscovery);pair.addView(autoLan);
+            autoLan.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton b,boolean checked){act.autoLanDiscovery=checked;act.prefs.edit().putBoolean("autoLanDiscovery",checked).apply();}});
+            act.addButton(pair,act.btn("添加 / 更新电脑 IP（保留旧地址与证书）",MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){act.address();}}));
+            act.addButton(pair,act.btn("管理已记地址（"+act.creds.hosts.size()+" 个）",MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){act.manageSavedHosts();}}));
             act.addButton(pair,act.btn("断开并清除本机配对",MainActivity.BOX,new View.OnClickListener(){public void onClick(View v){act.forget();}}));
         }
         pair.addView(act.text("电脑：127.0.0.1:8765 → General → Wi-Fi & Tailscale → 启用、保存、重启 → Pair a phone over Wi-Fi。扫描配对码，核对显示的 8 位指纹。",11,MainActivity.MUTED,false));

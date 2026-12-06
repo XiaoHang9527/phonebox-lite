@@ -19,6 +19,7 @@ A lightweight, **zero-WebView** native Android client (`minSdk 21` / Android 5.0
   - **Productivity & Control Deck**: `pomodoro`, `focushistory` (7-day focus chart), `countdown`, `timer`, `stopwatch`, `counter`, `checklist`, `note` / `label` / `text`, `shortcuts`, `button`, `apps`, `pagebuttons`, `audio-outputs`, `audio-inputs`, `power-plans`, `brightness` (DDC/CI monitors), `desktops`, `system-keys` (lock/display off with confirmation), `power-controls` (two-step lease-armed sleep/restart/shutdown with confirmation), plus scene pinning and 5-step combo macros.
 - **Security First**: One-time QR/link LAN pairing with exact SHA-256 X.509 certificate pinning over TLS 1.2, Bearer token in private storage, explicit confirmation for sensitive actions, and no automatic `POST` replay.
 - **GitHub Online Updater (v2.4.0)**: Automatic background check against GitHub Releases (`XiaoHang9527/phonebox-lite`) with update dialog & notification reminders, bundled official Root CAs for Android 5.0/5.1 TLS 1.2, streaming SHA-256 verification before install, and zero-dependency `UpdateFileProvider` support for Android 5.0–15 overwrite upgrades.
+- **Seamless Cross-LAN Auto-Reconnection (v2.5.0)**: Move the same paired laptop between home and office LANs without re-scanning QR codes. Remembers up to 8 historical LAN IPs (auto-promoting the active host) and automatically discovers the paired computer on the current `/24` Wi-Fi subnet using strict TLS 1.2 X.509 SHA-256 certificate pinning — zero HTTP requests or Bearer tokens are ever sent unless the exact certificate pin matches first.
 
 ## Compatibility Matrix
 
@@ -32,7 +33,7 @@ A lightweight, **zero-WebView** native Android client (`minSdk 21` / Android 5.0
 ## Quick Start
 
 1. **Computer**: Run the official PhoneBox Agent and open `http://127.0.0.1:8765` to configure **Pages**, **Shortcuts**, and enable **Wi-Fi & Tailscale** pairing.
-2. **Phone**: Download `PhoneBox-Lite-2.4.0.apk` from [Releases](https://github.com/XiaoHang9527/phonebox-lite/releases/latest), install it, open **Settings → Scan Pairing QR Code** (or paste the pairing link), and verify the 8-character SHA-256 fingerprint matches your computer.
+2. **Phone**: Download `PhoneBox-Lite-2.5.0.apk` from [Releases](https://github.com/XiaoHang9527/phonebox-lite/releases/latest), install it, open **Settings → Scan Pairing QR Code** (or paste the pairing link), and verify the 8-character SHA-256 fingerprint matches your computer.
 3. **Upgrading**: Always overwrite-install an APK signed with the **same signing key** to preserve existing pairing credentials and local archives.
 
 ## Building & Testing
@@ -46,7 +47,7 @@ A lightweight, **zero-WebView** native Android client (`minSdk 21` / Android 5.0
 ```powershell
 .\test-windows.ps1 -ToolchainRoot <path-to-toolchain>
 ```
-Runs 23 unit test suites covering geometry, controls, formatting, runtime automation, AI alerts, telemetry, 24h archive, diagnostics, scenes, SDK-gated compatibility helpers, layout parsing, weather/ISRG TLS, media progress interpolation, pomodoro/focus history, display guard, air quality, desk tools, stocks, sky/moon phase, control deck widgets, simulated power lease timing, orientation preference migration, and GitHub online updater verification (1,025 assertions).
+Runs 24 unit test suites covering geometry, controls, formatting, runtime automation, AI alerts, telemetry, 24h archive, diagnostics, scenes, SDK-gated compatibility helpers, layout parsing, weather/ISRG TLS, media progress interpolation, pomodoro/focus history, display guard, air quality, desk tools, stocks, sky/moon phase, control deck widgets, simulated power lease timing, orientation preference migration, GitHub online updater verification, and certificate-pinned cross-LAN discovery (1,077 assertions).
 
 ### Build Signed APK
 ```powershell

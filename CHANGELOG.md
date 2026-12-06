@@ -2,6 +2,15 @@
 
 All notable changes to PhoneBox Lite are documented in this file.
 
+## [2.5.0] - 2026-12-06
+### Added
+- **Seamless Home ↔ Office Cross-LAN Auto-Reconnection (Zero Re-Pairing)**:
+  - Added `PanelLanDiscovery` for certificate-pinned `/24` private IPv4 subnet discovery: scans outward from the phone's Wi-Fi IP with bounded 24-worker concurrency (`240 ms` TCP connect + `1800 ms` TLS 1.2 handshake using `AgentClient.pinFactory`), verifying the exact paired X.509 SHA-256 fingerprint **before** any HTTP request or Bearer token is sent, and stops immediately upon first match or cancellation.
+  - Added automatic per-subnet cooldown (`90 s`, resetting immediately when moving to a new `/24` Wi-Fi subnet) so switching from home Wi-Fi to office Wi-Fi triggers seamless background discovery automatically without user intervention.
+  - Enhanced `AgentClient.Credentials` with multi-host memory (`withHost`, `promoteHost`, `removeHost`) retaining up to 8 historical LAN IPs (e.g. home + office) and automatically promoting whichever address connects first on poll success, without wiping cached dashboard layout or 24h monitor archive.
+  - Added **自动查找局域网电脑（换网免重配）**, **切换局域网后自动查找已配对电脑** toggle, **添加 / 更新电脑 IP（保留旧地址与证书）**, and **管理已记地址** (promote/remove saved IPs) in Settings and Dashboard Menu.
+- Added `LanDiscoveryTest` (52 assertions), expanding automated coverage to **24 unit suites / 1,077 assertions**.
+
 ## [2.4.0] - 2026-12-06
 ### Added
 - **GitHub Releases Online Updater & Auto-Reminder**:
