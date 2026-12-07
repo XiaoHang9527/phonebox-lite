@@ -51,6 +51,29 @@ final class DesktopPanel extends ViewGroup {
     private final RectF boundsScratch=new RectF();
     private final Path scratchPath=new Path();
     private final Path scratchPath2=new Path();
+    // Keep wall-clock animation independent of network/data refresh and maintenance work.
+    // Every tick re-aligns to a real wall-clock second rather than adding 1000 ms to its end.
+    private final Runnable clockTicker=new Runnable(){public void run(){
+        if(!isAttachedToWindow()||getWindowVisibility()!=VISIBLE)return;
+        boolean hasClock=false;
+        for(int i=0;i<getChildCount();i++){
+            Tile tile=(Tile)getChildAt(i);
+            if(PanelDisplayGuard.isClockWidget(tile.w.type)){
+                hasClock=true;tile.invalidate();
+            }
+        }
+        if(hasClock)postDelayed(this,PanelDisplayGuard.millisUntilNextSecond(System.currentTimeMillis()));
+    }};
+
+    private void restartClockTicker(){
+        removeCallbacks(clockTicker);
+        if(isAttachedToWindow()&&getWindowVisibility()==VISIBLE)post(clockTicker);
+    }
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();restartClockTicker();}
+    @Override protected void onDetachedFromWindow(){removeCallbacks(clockTicker);super.onDetachedFromWindow();}
+    @Override protected void onWindowVisibilityChanged(int visibility){
+        super.onWindowVisibilityChanged(visibility);restartClockTicker();
+    }
     DesktopPanel(Context c,String pageId,PanelLayout.Grid grid,PanelLayout.Style style,PanelLayout layout) {
         super(c);this.pageId=pageId==null?"":pageId;this.grid=grid;this.style=style;this.layout=layout;
         bg=themeBackground(layout.theme);fg=themeText(layout.theme);accent=color(layout.accent,0xff2dd4bf);
@@ -119,7 +142,7 @@ final class DesktopPanel extends ViewGroup {
                 if(newState&&state!=null)v.sampleState();
                 v.configureControls();
                 v.invalidate();
-            }else if((skyChanged&&(v.w.type.equals("sun")||v.w.type.equals("moon")))||PanelDisplayGuard.needsSecondTick(v.w.type,mediaPlaying,pomoRunning,timerRunning,swRunning)){
+            }else if((skyChanged&&(v.w.type.equals("sun")||v.w.type.equals("moon")))||(!PanelDisplayGuard.isClockWidget(v.w.type)&&PanelDisplayGuard.needsSecondTick(v.w.type,mediaPlaying,pomoRunning,timerRunning,swRunning))){
                 if("timer".equals(v.w.type)||"stopwatch".equals(v.w.type))v.configureControls();
                 v.invalidate();
             }

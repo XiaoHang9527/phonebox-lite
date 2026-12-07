@@ -33,7 +33,7 @@ A lightweight, **zero-WebView** native Android client (`minSdk 21` / Android 5.0
 ## Quick Start
 
 1. **Computer**: Run the official PhoneBox Agent and open `http://127.0.0.1:8765` to configure **Pages**, **Shortcuts**, and enable **Wi-Fi & Tailscale** pairing.
-2. **Phone**: Download `PhoneBox-Lite-2.5.0.apk` from [Releases](https://github.com/XiaoHang9527/phonebox-lite/releases/latest), install it, open **Settings → Scan Pairing QR Code** (or paste the pairing link), and verify the 8-character SHA-256 fingerprint matches your computer.
+2. **Phone**: Download `PhoneBox-Lite-2.5.1.apk` from [Releases](https://github.com/XiaoHang9527/phonebox-lite/releases/latest), install it, open **Settings → Scan Pairing QR Code** (or paste the pairing link), and verify the 8-character SHA-256 fingerprint matches your computer.
 3. **Upgrading**: Always overwrite-install an APK signed with the **same signing key** to preserve existing pairing credentials and local archives.
 
 ## Building & Testing
@@ -47,7 +47,7 @@ A lightweight, **zero-WebView** native Android client (`minSdk 21` / Android 5.0
 ```powershell
 .\test-windows.ps1 -ToolchainRoot <path-to-toolchain>
 ```
-Runs 24 unit test suites covering geometry, controls, formatting, runtime automation, AI alerts, telemetry, 24h archive, diagnostics, scenes, SDK-gated compatibility helpers, layout parsing, weather/ISRG TLS, media progress interpolation, pomodoro/focus history, display guard, air quality, desk tools, stocks, sky/moon phase, control deck widgets, simulated power lease timing, orientation preference migration, GitHub online updater verification, and certificate-pinned cross-LAN discovery (1,077 assertions).
+Runs 24 unit test suites covering geometry, controls, formatting, runtime automation, AI alerts, telemetry, 24h archive, diagnostics, scenes, SDK-gated compatibility helpers, layout parsing, weather/ISRG TLS, media progress interpolation, pomodoro/focus history, display guard, air quality, desk tools, stocks, sky/moon phase, control deck widgets, simulated power lease timing, orientation preference migration, GitHub online updater verification, and certificate-pinned cross-LAN discovery (1,326 assertions).
 
 ### Build Signed APK
 ```powershell

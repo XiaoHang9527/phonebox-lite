@@ -27,6 +27,37 @@ public final class DisplayGuardTest {
 
         // Second-tick gating avoids redrawing static/poll-only widgets
         check(PanelDisplayGuard.needsSecondTick("clock",false,false,false,false),"clock ticks");
+        check(PanelDisplayGuard.isClockWidget("clock"),"digital clock gets independent ticker");
+        check(PanelDisplayGuard.isClockWidget("analog"),"analog clock gets independent ticker");
+        check(PanelDisplayGuard.isClockWidget("worldclock"),"world clock gets independent ticker");
+        check(!PanelDisplayGuard.isClockWidget("countdown"),"countdown stays on general ticker");
+        check(!PanelDisplayGuard.isClockWidget(null),"null is not a clock");
+        check(PanelDisplayGuard.millisUntilNextSecond(1000)==1000,"exact boundary");
+        check(PanelDisplayGuard.millisUntilNextSecond(1999)==1,"one ms to boundary");
+        check(PanelDisplayGuard.millisUntilNextSecond(1234)==766,"arbitrary phase");
+        check(PanelDisplayGuard.millisUntilNextSecond(59999)==1,"minute rollover");
+        check(PanelDisplayGuard.millisUntilNextSecond(86399999)==1,"day rollover");
+        check(PanelDisplayGuard.millisUntilNextSecond(-1)==1,"negative wall timestamp");
+        // Start near the end of a second. Relative 1000 ms scheduling plus 45 ms work
+        // would jump from 0 straight to 2. Wall-aligned scheduling avoids that drift.
+        long old=970L, aligned=970L;
+        old+=45L+1000L;
+        aligned+=PanelDisplayGuard.millisUntilNextSecond(aligned)+12L;
+        check(old/1000L==2L&&aligned/1000L==1L,"reproduces and avoids near-boundary skipped second");
+        // Simulate 120 ticks with changing callback work and dispatch latency.
+        int[] work={0,45,200,12,80,310};
+        int[] latency={0,16,35,110,7,60};
+        long wall=1700000000011L;
+        for(int i=0;i<120;i++){
+            long prev=wall/1000L;
+            long done=wall+work[i%work.length];
+            wall=done+PanelDisplayGuard.millisUntilNextSecond(done)+latency[i%latency.length];
+            check(wall/1000L==prev+1,"no accumulated clock drift tick "+i);
+            check(wall%1000L==latency[i%latency.length],"latency remains bounded tick "+i);
+        }
+        // A real wall-clock correction is followed without catching up stale ticks.
+        check(PanelDisplayGuard.millisUntilNextSecond(9203)==797,"re-align after clock moves forward");
+        check(PanelDisplayGuard.millisUntilNextSecond(3401)==599,"re-align after clock moves backward");
         check(PanelDisplayGuard.needsSecondTick("countdown",false,false,false,false),"countdown ticks");
         check(!PanelDisplayGuard.needsSecondTick("media",false,false,false,false),"paused media skips tick");
         check(PanelDisplayGuard.needsSecondTick("media",true,false,false,false),"playing media ticks");

@@ -2,6 +2,12 @@
 
 All notable changes to PhoneBox Lite are documented in this file.
 
+## [2.5.1] - 2026-12-07
+### Fixed
+- Clock widgets (digital, analog and world clocks) now redraw on an independent schedule aligned to each real wall-clock second, avoiding cumulative timing drift and missed seconds caused by the general polling loop on older devices.
+- Clock refresh callbacks stop when the dashboard is detached or the window is hidden. Network and monitoring refresh rates are unchanged.
+- Added boundary and 120-tick deterministic timing regression coverage. All 24 unit suites / 1,326 assertions passed; the user confirmed the fix on their phone.
+
 ## [2.5.0] - 2026-12-06
 ### Added
 - **Seamless Home ↔ Office Cross-LAN Auto-Reconnection (Zero Re-Pairing)**:

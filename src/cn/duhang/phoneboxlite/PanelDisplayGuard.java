@@ -47,9 +47,20 @@ final class PanelDisplayGuard {
     /**
      * Returns true only for widget types that genuinely change on a 1-second tick without new network data.
      */
+    static boolean isClockWidget(String type){
+        return "clock".equals(type)||"analog".equals(type)||"worldclock".equals(type);
+    }
+
+    /** Wall-clock alignment, recomputed on every tick so processing delay never accumulates. */
+    static long millisUntilNextSecond(long wallMs){
+        long phase=wallMs%1000L;
+        if(phase<0)phase+=1000L;
+        return 1000L-phase;
+    }
+
     static boolean needsSecondTick(String type,boolean mediaPlaying,boolean pomodoroRunning,boolean timerRunning,boolean stopwatchRunning){
         if(type==null)return false;
-        if("clock".equals(type)||"analog".equals(type)||"worldclock".equals(type)
+        if(isClockWidget(type)
             ||"progress".equals(type)||"countdown".equals(type))return true;
         if(("media".equals(type)||"media-seek".equals(type))&&mediaPlaying)return true;
         if(("pomodoro".equals(type)||"focushistory".equals(type))&&pomodoroRunning)return true;
